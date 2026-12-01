@@ -101,6 +101,7 @@
      {ad:'lacivert'} varsayılan; {ad:'ozel', renk:'#rrggbb'} seçilen renkten türetilir. Vurgu ve durum renkleri değişmez. */
   const TEMALAR = {
     lacivert: { ad: 'Lacivert', bg: '#0f1430', panel: '#181f45', panel2: '#20295a', line: '#2c3670', off: '#2a3266', isik: '#1a2256', muted: '#8c94c9' },
+    acik:     { ad: 'Açık', acik: true, bg: '#eef1f8', panel: '#ffffff', panel2: '#e6eaf4', line: '#cdd4e6', off: '#d3d9e8', isik: '#f8f9fd', muted: '#56608a', fg: '#151a33' },
     gece:     { ad: 'Gece',     bg: '#0e0f13', panel: '#17181e', panel2: '#1f2129', line: '#2c2f3a', off: '#262833', isik: '#1b1c24', muted: '#9a9cab' },
     grafit:   { ad: 'Grafit',   bg: '#15181d', panel: '#1e232a', panel2: '#272d36', line: '#363e4a', off: '#2d343e', isik: '#222830', muted: '#98a2b0' },
     deniz:    { ad: 'Derin deniz', bg: '#0b1a1f', panel: '#12262d', panel2: '#19323b', line: '#24454f', off: '#1e3a43', isik: '#123039', muted: '#8fb3bd' },
@@ -118,18 +119,26 @@
       const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
       let h = 0; if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360;
       const sat = Math.max(0.12, Math.min(0.55, d / (1 - Math.abs(mx + mn - 1) || 1)));
+      if ((mx + mn) / 2 > 0.62) return { ad: 'Özel', acik: true, bg: hsl(h, sat * 0.5, 0.94), panel: hsl(h, sat * 0.4, 0.99), panel2: hsl(h, sat * 0.5, 0.9), line: hsl(h, sat * 0.4, 0.82), off: hsl(h, sat * 0.4, 0.85), isik: hsl(h, sat * 0.4, 0.97), muted: hsl(h, 0.22, 0.38), fg: hsl(h, 0.4, 0.12) };
       return { ad: 'Özel', bg: hsl(h, sat, 0.11), panel: hsl(h, sat, 0.165), panel2: hsl(h, sat, 0.22), line: hsl(h, sat * 0.9, 0.3), off: hsl(h, sat * 0.6, 0.23), isik: hsl(h, sat, 0.18), muted: hsl(h, 0.25, 0.68) };
     }
     return TEMALAR[(t && t.ad) || 'lacivert'] || TEMALAR.lacivert;
   }
   let temaSon = '';
   function temaUygula(t) {
-    const anahtar = JSON.stringify(t || {});
+    const t0 = t, anahtar = JSON.stringify(t || {}) + document.documentElement.hasAttribute('data-acik-tema');
     if (anahtar === temaSon) return;
     temaSon = anahtar;
-    const k = temaRenk(t), kok = document.documentElement.style, varsayilan = !t || !t.ad || t.ad === 'lacivert';
-    const v = { '--bg': k.bg, '--panel': k.panel, '--panel-2': k.panel2, '--line': k.line, '--off': k.off, '--bg-isik': k.isik, '--muted': k.muted };
-    for (const a in v) varsayilan ? kok.removeProperty(a) : kok.setProperty(a, v[a]);
+    let k = temaRenk(t);
+    const html = document.documentElement, kok = html.style;
+    /* Açık tema yalnız <html data-acik-tema> diyen sayfalarda; diğerleri (sabit açık renk yazıları olan paneller) koyu kalır */
+    if (k.acik && !html.hasAttribute('data-acik-tema')) { k = TEMALAR.gece; t = { ad: 'gece' }; }
+    const varsayilan = !t || !t.ad || t.ad === 'lacivert';
+    html.classList.toggle('tema-acik', !!k.acik);
+    const v = { '--bg': k.bg, '--panel': k.panel, '--panel-2': k.panel2, '--line': k.line, '--off': k.off, '--bg-isik': k.isik, '--muted': k.muted,
+      '--fg': k.acik ? k.fg : null, '--ok': k.acik ? '#0e8a58' : null, '--cool': k.acik ? '#0a78b0' : null, '--danger': k.acik ? '#d22d4a' : null };
+    kok.colorScheme = k.acik ? 'light' : '';
+    for (const a in v) varsayilan || v[a] == null ? kok.removeProperty(a) : kok.setProperty(a, v[a]);
     let st = document.getElementById('aksi-tema-stil');
     if (varsayilan) { if (st) st.remove(); }
     else {
@@ -137,7 +146,7 @@
       st.textContent = 'body{background:radial-gradient(1200px 700px at 50% 20%,var(--bg-isik) 0%,var(--bg) 60%) fixed,var(--bg)!important}';
     }
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', k.bg);
-    ls.koy('aksi-tema', anahtar);
+    ls.koy('aksi-tema', JSON.stringify(t0));
   }
   const temaKontrol = () => { const v = (onbellek().kisisel || {}).veri; if (v && v.tema) temaUygula(v.tema); };
   try { temaUygula(JSON.parse(ls.al('aksi-tema') || 'null') || ((onbellek().kisisel || {}).veri || {}).tema); } catch { }

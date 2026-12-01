@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr">
+<html lang="tr" data-acik-tema>
 <head>
 <meta charset="utf-8"><script>if(location.protocol==='http:'&&location.hostname==='aksi.systems')location.replace('https://'+location.host+location.pathname+location.search+location.hash);</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -425,6 +425,10 @@ dialog.gr::backdrop{background:rgba(0,0,0,.55)}
 .gr-ozel input{width:56px;height:40px;border:1px solid var(--line);border-radius:10px;background:none;padding:2px}
 .gr-eylem{display:flex;gap:8px;justify-content:flex-end}
 .gr-eylem button{min-height:48px;padding:0 18px}
+
+/* Açık tema: sarı yazılar açık zeminde okunur kalsın */
+.tema-acik .chip.lit b,.tema-acik .meta .last,.tema-acik .auth .not b,.tema-acik .rozet.yon{color:#9a5600}
+.tema-acik .hk-menu,.tema-acik dialog.gr{box-shadow:0 16px 40px -16px rgba(20,30,70,.35)}
 </style>
 </head>
 <body class="oturumsuz">
@@ -614,7 +618,7 @@ dialog.gr::backdrop{background:rgba(0,0,0,.55)}
   <dialog class="gr" id="gr" aria-labelledby="h-gr">
     <form method="dialog" class="gr-ic">
       <h2 id="h-gr">Görünüm</h2>
-      <p class="gr-alt">Zemin ve panel rengi. Seçim ev ve tekne panelinde de geçerli, giriş yaptığın her cihazda aynı olur.</p>
+      <p class="gr-alt">Zemin ve panel rengi. Seçim ev ve tekne panelinde de geçerli, giriş yaptığın her cihazda aynı olur. Açık renkler panellerde şimdilik koyu (Gece) görünür.</p>
       <div class="gr-liste" id="gr-liste" role="radiogroup" aria-label="Renk"></div>
       <label class="gr-ozel"><span>Özel renk</span><input type="color" id="gr-renk" value="#2c3670"></label>
       <div class="gr-eylem"><button type="button" class="ikincil" id="gr-sifirla">Varsayılana dön</button><button class="birincil" value="kapat">Tamam</button></div>
@@ -1247,7 +1251,7 @@ $("hk-kul").addEventListener("click", () => { menuKapat(false); kullanicilariAc(
 /* Görünüm: renk seçince hemen uygulanır ve kişisel ayara yazılır */
 function gorunumCiz(){
   const simdi = hesap.tema.simdiki(), ozel = simdi.ad === "ozel";
-  $("gr-liste").innerHTML = hesap.tema.liste().map(t => `<button type="button" class="gr-sec" role="radio" data-tema="${t.id}" aria-checked="${!ozel && (simdi.ad || "lacivert") === t.id}" style="background:${t.renk.bg}">
+  $("gr-liste").innerHTML = hesap.tema.liste().map(t => `<button type="button" class="gr-sec" role="radio" data-tema="${t.id}" aria-checked="${!ozel && (simdi.ad || "lacivert") === t.id}" style="background:${t.renk.bg};color:${t.renk.acik ? t.renk.fg : "#eef0ff"}">
     <span class="om" style="background:${t.renk.bg}" aria-hidden="true"><i style="background:${t.renk.panel}"></i><i style="background:${t.renk.panel2}"></i></span>${t.ad}</button>`).join("");
   if (ozel) $("gr-renk").value = simdi.renk;
 }
