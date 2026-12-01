@@ -186,6 +186,7 @@ body:not(.oturumsuz) .auth{display:none}
 .hk-menu [role=menuitem]{min-height:44px;padding:0 12px;border-radius:10px;text-align:left;font-weight:600;display:flex;align-items:center;gap:10px}
 .hk-menu [role=menuitem]:hover,.hk-menu [role=menuitem]:focus-visible{background:rgba(74,99,255,.18);outline:none}
 .hk-menu .cikis{color:var(--danger)}
+.hk-menu a[role=menuitem]{color:inherit;text-decoration:none}
 .meta .son{display:inline-flex;align-items:center;gap:6px;color:var(--fg);font-weight:600}
 .meta .son small{font:inherit;font-weight:500;color:var(--muted)}
 .meta .son::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent)}
@@ -495,6 +496,8 @@ body.sabit-acik{overflow:hidden}
         <div class="hk-kim"><b id="hk-tam"></b><span id="hk-rol"></span><span class="esit" id="hk-esit">Ayarlar eşitleniyor…</span><span class="surum">Sürüm 1.1</span></div>
         <button type="button" role="menuitem" id="hk-kul" hidden>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c1.8.7 3 2.4 3.5 5.2"/></svg>Kullanıcılar</button>
+        <a role="menuitem" id="hk-cihaz" href="cihaz-ekle.html" hidden>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>Cihaz ekle</a>
         <button type="button" role="menuitem" id="hk-sifre">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10.5" width="16" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3M12 14.5v2"/></svg>Şifremi değiştir</button>
         <button type="button" role="menuitem" class="cikis" id="hk-cikis">
@@ -1131,7 +1134,7 @@ function uygulamayiAc(k, onbellekten){
   $("hk-btn").setAttribute("aria-label", `${k.ad}, hesap menüsü`);
   $("hk-tam").textContent = k.ad;
   $("hk-rol").textContent = `@${k.kullanici} · ${ROL_AD[k.rol] || k.rol}`;
-  $("hk-kul").hidden = !yon;
+  $("hk-kul").hidden = !yon; $("hk-cihaz").hidden = !yon;
   if (!yon && !$("v-kul").hidden) anaEkranaDon();
   const kv = hesap.kisisel.onbellek().veri;
   sonPanel = kv && kv.sonPanel || null;

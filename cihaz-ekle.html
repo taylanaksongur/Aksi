@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><script>if(location.protocol==='http:'&&location.hostname==='aksi.systems')location.replace('https://'+location.host+location.pathname+location.search+location.hash);</script>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f1430">
+<title>Cihaz ekle · Aksi</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Cihaz ekleme sihirbazı (yol haritası B). Köprünün /cihazlar listesini ev panelindeki aksesuarlarla karşılaştırır;
+   yeni cihaz için ad/tür/kat sorar, plana yerleştirmeyi ev panelinin kendi düzenleyicisine devreder
+   (localStorage 'aksi-yeni-aksesuar'). Hesap bağlama (LG, Cosa, Meross) köprünün var olan uçlarını kullanır. */
+:root{--bg:#0f1430;--panel:#181f45;--panel-2:#20295a;--line:#2c3670;--fg:#eef0ff;--muted:#8c94c9;--accent:#4a63ff;--warm:#ffbf5e;--ok:#36d39a;--cool:#4fc3ff;--danger:#ff6b81;--off:#2a3266;
+  --f-display:"Sora",ui-sans-serif,system-ui,sans-serif;--f-body:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;--f-mono:"IBM Plex Mono",ui-monospace,monospace}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:radial-gradient(1200px 700px at 50% 0%,#1a2256 0%,var(--bg) 60%) fixed,var(--bg);color:var(--fg);font:15px/1.5 var(--f-body);
+  padding:calc(12px + env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));min-height:100dvh}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:1100px;margin:0 auto;display:grid;gap:12px}
+header{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:8px 10px}
+.geri{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 12px;border-radius:999px;color:var(--muted);font-weight:600;text-decoration:none}
+.geri:hover{background:var(--panel-2);color:var(--fg)}
+h1{font-family:var(--f-display);font-size:18px;margin:0}
+.adim{margin-left:auto;display:flex;gap:4px}
+.adim span{display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;font-size:13px;font-weight:600;color:var(--muted)}
+.adim b{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1px solid var(--line);font:500 12px var(--f-mono)}
+.adim .simdi{background:var(--panel-2);color:var(--fg)}.adim .simdi b{background:var(--accent);border-color:var(--accent);color:#fff}
+.adim .tamam b{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+@media(max-width:560px){.adim .ad{display:none}}
+.kart{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px}
+@media(min-width:700px){.kart{padding:24px}}
+h2{font-family:var(--f-display);font-size:22px;line-height:1.25;margin:0}
+.alt{color:var(--muted);margin:4px 0 0;max-width:62ch}
+.ust{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border-radius:12px;background:var(--accent);color:#fff;font-weight:600;text-decoration:none}
+.btn:disabled{opacity:.55;cursor:default}
+.btn.ikincil{background:var(--panel-2);color:var(--fg)}
+.btn.ince{background:none;color:var(--muted);padding:0 10px}.btn.ince:hover{color:var(--fg)}
+h3{font-family:var(--f-display);font-size:14px;font-weight:600;color:var(--muted);margin:22px 0 8px;display:flex;align-items:center;gap:8px}
+.say{background:var(--panel-2);border-radius:999px;padding:0 8px;font:500 12px var(--f-mono)}
+.liste{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+@media(min-width:900px){.liste{grid-template-columns:1fr 1fr}}
+.satir{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:10px 12px;border-radius:14px;text-align:left;border:1px solid var(--line);background:rgba(32,41,90,.55)}
+button.satir:hover{border-color:var(--accent)}
+.satir.pasif{border-color:transparent;background:none;opacity:.8}
+.ik{display:grid;place-items:center;width:44px;height:44px;flex:none;border-radius:12px;background:rgba(74,99,255,.2)}
+.pasif .ik{background:var(--off);color:var(--muted)}
+.ik svg{width:22px;height:22px}
+.met{flex:1;display:grid}
+.met b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.met small{color:var(--muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.etk{flex:none;font-size:12.5px;font-weight:600;padding:4px 12px;border-radius:999px;background:var(--accent);color:#fff}
+.etk.ok{background:none;color:var(--ok);padding:0}.etk.yok{background:none;color:var(--danger);padding:0}
+.bos{color:var(--muted);padding:6px 2px;margin:0}
+.durum{display:flex;align-items:center;gap:10px;margin-top:16px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);color:var(--muted)}
+.durum.hata{border-color:rgba(255,107,129,.5);color:var(--fg);background:rgba(255,107,129,.08)}
+.spin{width:16px;height:16px;flex:none;border-radius:50%;border:2px solid var(--accent);border-right-color:transparent;animation:d .8s linear infinite}
+@keyframes d{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
+.hesap{display:grid;gap:8px}
+@media(min-width:700px){.hesap{grid-template-columns:repeat(3,1fr)}}
+.hesap .satir{min-height:72px}
+form.bag{margin-top:12px;padding:14px;border-radius:14px;border:1px solid var(--line);display:grid;gap:12px;max-width:560px}
+label.alan{display:grid;gap:6px;font-size:14px;color:var(--muted)}
+.girdi{min-height:48px;width:100%;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:rgba(15,20,48,.6);font-size:16px}
+.mono{font-family:var(--f-mono)}
+.ipucu{font-size:13px;color:var(--muted);margin:0}
+.secim{display:flex;flex-wrap:wrap;gap:8px}
+.secim button{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);color:var(--muted);font-weight:600;display:inline-flex;align-items:center;gap:8px}
+.secim button[aria-pressed=true]{border-color:var(--accent);background:rgba(74,99,255,.2);color:var(--fg)}
+.secim svg{width:18px;height:18px}
+.tanim{display:grid;gap:20px;margin-top:20px}
+@media(min-width:900px){.tanim-ic{display:grid;grid-template-columns:1fr 280px;gap:24px;align-items:start}}
+fieldset{border:0;margin:0;padding:0}legend{font-size:14px;color:var(--muted);margin-bottom:8px;padding:0}
+.onizle{border:1px solid var(--line);border-radius:16px;padding:14px;background:rgba(15,20,48,.45);margin-top:20px}
+.onizle p{margin:0 0 10px;font-size:13px;color:var(--muted)}
+.onizle .satir{border:0;background:var(--panel-2)}
+.eylem{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}
+.not{font-size:13px;color:var(--muted);margin:24px 0 0;border-top:1px solid var(--line);padding-top:14px}
+.not a{color:var(--cool)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="geri" href="/Aksi/">‹ Aksi</a>
+    <h1>Cihaz ekle</h1>
+    <div class="adim" id="adim" aria-label="Adımlar"></div>
+  </header>
+  <main class="kart" id="ana" aria-live="polite"></main>
+</div>
+
+<script src="hesap.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const belirtec = () => { try { return localStorage.getItem('aksi-oturum') || ''; } catch { return ''; } };
+
+/* ---------- köprü ---------- */
+async function kopru(yol, govde, ms = 20000){
+  let r;
+  try {
+    r = await fetch(hesap.SUNUCU + '/kopru/ihost' + yol, { method: govde ? 'POST' : 'GET', cache: 'no-store', signal: AbortSignal.timeout(ms),
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + belirtec() }, body: govde ? JSON.stringify(govde) : undefined });
+  } catch { throw new Error('Ev köprüsüne ulaşılamadı. İnternet bağlantını ve iHost\'un açık olduğunu kontrol et.'); }
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { location.replace('/Aksi/'); throw new Error('Oturum kapandı'); }
+  if (!r.ok) throw new Error(j.hata || ('Köprü yanıt vermedi (' + r.status + ')'));
+  return j;
+}
+
+/* Ev panelindeki aksesuarlar: önce ortak alandan (güncel), olmazsa bu cihazdaki kopyadan */
+async function aksesuarlar(){
+  try {
+    const s = await hesap.ortak.oku('ev');
+    const d = s && s.veri && s.veri.ayarlar && s.veri.ayarlar['aksongur-aksesuarlar'];
+    if (d && d.deger) return JSON.parse(d.deger) || {};
+  } catch { }
+  try { return JSON.parse(localStorage.getItem('aksongur-aksesuarlar') || '{}') || {}; } catch { return {}; }
+}
+
+/* ---------- türler (ev panelindeki KINDS ile aynı anahtarlar) ---------- */
+const IK = {
+  isik:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/>',
+  priz:'<path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3"/>',
+  sensor:'<circle cx="12" cy="12" r="3"/><path d="M6 6a8 8 0 0 0 0 12M18 6a8 8 0 0 1 0 12"/>',
+  termo:'<path d="M10 4a2 2 0 0 1 4 0v10a4 4 0 1 1-4 0zM12 9v7"/>',
+  tv:'<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8"/>',
+  perde:'<path d="M3 4h18M6 4v16M18 4v16M6 20c2-4 2-12 0-16M18 20c-2-4-2-12 0-16"/>',
+  kamera:'<path d="M3 7h11v10H3zM14 10.5l7-3.5v10l-7-3.5z"/>',
+  diger:'<circle cx="12" cy="12" r="8"/><path d="M12 8v5M12 16h.01"/>',
+};
+const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IK[k] || IK.diger}</svg>`;
+const KIND = { spot:['Tavan ışığı','isik'], pendant:['Sarkıt','isik'], sconce:['Aplik','isik'], lamp:['Abajur','isik'], strip:['LED şerit','isik'],
+  plug:['Priz','priz'], sensor:['Sensör','sensor'], cover:['Perde','perde'], climate:['Termostat','termo'] };
+const ISIK = ['spot','pendant','sconce','lamp','strip'];
+/* Not: LED şerit plan üzerinde en az 2 nokta ister, perde 2 nokta; diğerleri 1 nokta. */
+
+const kaynak = c => c.kaynak || (c.id.startsWith('meross:') ? 'Meross' : c.id.startsWith('cosa:') ? 'Cosa' : c.id.startsWith('lg:') ? 'LG' : c.id.startsWith('dt:') ? 'Digiturk' : 'iHost');
+function sinif(c){   // köprü türü → ikon ve önerilen panel türleri
+  const t = String(c.tur || '').toLowerCase();
+  if (t === 'tv') return { ik:'tv', secenek:['plug'], varsay:'plug', ad:'Televizyon' };
+  if (t.includes('thermostat')) return { ik:'termo', secenek:['climate'], varsay:'climate', ad:'Termostat' };
+  if (t.includes('curtain') || t.includes('cover')) return { ik:'perde', secenek:['cover'], varsay:'cover', ad:'Perde' };
+  if (t === 'light') return { ik:'isik', secenek:ISIK, varsay:'spot', ad:'Işık' };
+  if (t.includes('plug') || t.includes('socket')) return { ik:'priz', secenek:['plug',...ISIK], varsay:'plug', ad:'Priz' };
+  if (t.includes('switch') || t.includes('relay')) return { ik:'isik', secenek:[...ISIK,'plug'], varsay:'spot', ad:'Anahtar / röle' };
+  if (c.hareket !== null && c.hareket !== undefined || /sensor|motion|contact|temperature|humidity|presence/.test(t)) return { ik:'sensor', secenek:['sensor'], varsay:'sensor', ad:'Sensör' };
+  return { ik:'diger', secenek:['plug','sensor',...ISIK], varsay:'plug', ad: c.tur || 'Cihaz' };
+}
+
+/* ---------- durum ---------- */
+const S = { adim:0, yuk:true, hata:'', veri:null, acc:{}, secili:null, ad:'', kind:'spot', kat:1, bag:null, bagMsj:'', bagHata:false, bagMesgul:false };
+const ADIMLAR = ['Bul','Tanımla','Plana yerleştir'];
+
+function adimCiz(){
+  $('adim').innerHTML = ADIMLAR.map((a, i) => `<span class="${i < S.adim ? 'tamam' : i === S.adim ? 'simdi' : ''}" ${i === S.adim ? 'aria-current="step"' : ''}><b>${i < S.adim ? '✓' : i + 1}</b><span class="ad">${a}</span></span>`).join('');
+}
+
+async function yukle(){
+  S.yuk = true; S.hata = ''; ciz();
+  try {
+    const [v, acc] = await Promise.all([kopru('/cihazlar'), aksesuarlar()]);
+    S.veri = v; S.acc = acc;
+  } catch (e) { S.hata = e.message; }
+  S.yuk = false; ciz();
+}
+
+/* ---------- 1. Bul ---------- */
+function bulCiz(){
+  const v = S.veri || { cihazlar: [] };
+  const ekli = new Set(Object.values(S.acc).map(a => a && a.extId).filter(Boolean));
+  const yeni = [], var_ = [];
+  for (const c of v.cihazlar || []) (ekli.has(c.id) ? var_ : yeni).push(c);
+  const satir = (c, tik) => {
+    const s = sinif(c), dis = !c.cevrimici;
+    const ic = `<span class="ik">${svg(s.ik)}</span><span class="met"><b>${esc(c.ad)}</b><small>${esc(kaynak(c))} · ${esc(s.ad)}${dis ? ' · çevrimdışı' : ''}</small></span>`
+      + (tik ? '<span class="etk">Ekle</span>' : '<span class="etk ok">Panelde</span>');
+    return tik ? `<li><button type="button" class="satir" data-sec="${esc(c.id)}">${ic}</button></li>` : `<li><div class="satir pasif">${ic}</div></li>`;
+  };
+  const hb = hesapKartlari(v);
+  return `<div class="ust"><div><h2>Panele eklenecek cihazı seç</h2>
+      <p class="alt">iHost'a ve bağlı hesaplara (Meross, Cosa, LG) tanıtılmış ama ev panelinde henüz yeri olmayan cihazlar.</p></div>
+      <button type="button" class="btn ikincil" id="yenile" ${S.yuk ? 'disabled' : ''}>${S.yuk ? '<span class="spin"></span>Yükleniyor' : 'Listeyi yenile'}</button></div>
+    ${S.hata ? `<div class="durum hata" role="alert">${esc(S.hata)}</div>` : ''}
+    ${S.yuk && !S.veri ? '<div class="durum"><span class="spin"></span>Ev köprüsünden cihazlar alınıyor…</div>' : ''}
+    ${S.veri ? `<h3>Panele eklenebilir <span class="say">${yeni.length}</span></h3>
+      ${yeni.length ? `<ul class="liste">${yeni.map(c => satir(c, true)).join('')}</ul>` : '<p class="bos">Yeni cihaz yok. iHost\'a yeni bir cihaz tanıttıysan Listeyi yenile\'ye bas ya da aşağıdan bir hesap bağla.</p>'}
+      <h3>Hesap bağla</h3>
+      <div class="hesap">${hb}</div>
+      ${bagForm()}
+      ${var_.length ? `<details><summary><h3 style="display:inline-flex;margin:22px 0 8px">Zaten panelde <span class="say">${var_.length}</span></h3></summary><ul class="liste">${var_.map(c => satir(c, false)).join('')}</ul></details>` : ''}` : ''}
+    <p class="not">Yeni bir Zigbee cihazı önce iHost uygulamasından eşleştirilir, sonra burada görünür. Kameralar <a href="/akilli-ev/">ev panelinin</a> Ayarlar → Kameralar bölümünden eklenir.</p>`;
+}
+
+function hesapKartlari(v){
+  const k = (id, ik, ad, bagli, alt) => `<button type="button" class="satir" data-bag="${id}" aria-expanded="${S.bag === id}">
+    <span class="ik">${svg(ik)}</span><span class="met"><b>${ad}</b><small>${esc(alt)}</small></span>
+    <span class="etk ${bagli ? 'ok' : ''}">${bagli ? 'Bağlı' : 'Bağla'}</span></button>`;
+  const lg = v.lg || {}, cs = v.cosa || {}, mr = v.meross || {};
+  return k('lg','tv','LG televizyon', lg.ip && lg.bagli, lg.ip ? (lg.bagli ? lg.ip + ' · bağlı' : lg.istem ? 'TV\'de izin bekleniyor' : lg.ip + ' · bağlanamadı') : 'Henüz bağlı değil')
+    + k('cosa','termo','Cosa termostat', cs.bagli, cs.bagli ? cs.cihaz + ' termostat' : 'Cosa hesabınla bağlan')
+    + k('meross','priz','Meross', mr.bagli, mr.bagli ? mr.cihaz + ' cihaz' : 'Meross hesabınla bağlan');
+}
+
+function bagForm(){
+  if (!S.bag) return '';
+  const msj = S.bagMsj ? `<div class="durum ${S.bagHata ? 'hata' : ''}" role="${S.bagHata ? 'alert' : 'status'}">${S.bagMesgul ? '<span class="spin"></span>' : ''}${esc(S.bagMsj)}</div>` : '';
+  const dugme = t => `<div><button class="btn" ${S.bagMesgul ? 'disabled' : ''}>${t}</button> <button type="button" class="btn ince" data-kapat>Vazgeç</button></div>`;
+  if (S.bag === 'lg') return `<form class="bag" data-form="lg">
+    <label class="alan">Televizyonun IP adresi<input class="girdi mono" name="ip" inputmode="decimal" autocomplete="off" placeholder="192.168.68.…" value="${esc((S.veri.lg || {}).ip || '')}" required></label>
+    <p class="ipucu">TV'de Ayarlar → Genel → Ağ bölümünde yazar. TV açık olmalı; bağlanınca ekranda çıkan izin sorusuna kumandayla Evet de.</p>
+    ${msj}${dugme('Bağlan')}</form>`;
+  const meross = S.bag === 'meross';
+  return `<form class="bag" data-form="${S.bag}">
+    <label class="alan">${meross ? 'Meross' : 'Cosa'} hesabının e-postası<input class="girdi" name="eposta" type="email" autocomplete="off" required></label>
+    <label class="alan">Şifre<input class="girdi" name="sifre" type="password" autocomplete="off" required></label>
+    ${meross ? '<label class="alan">Doğrulama kodu (açıksa)<input class="girdi mono" name="kod" inputmode="numeric" autocomplete="one-time-code"></label>' : ''}
+    <p class="ipucu">Bilgiler yalnızca evdeki iHost köprüsüne gider; bu sayfada ve Aksi hesabında saklanmaz.</p>
+    ${msj}${dugme('Bağlan')}</form>`;
+}
+
+async function baglan(tur, f){
+  S.bagMesgul = true; S.bagHata = false; S.bagMsj = 'Bağlanılıyor…'; ciz();
+  try {
+    if (tur === 'lg'){
+      await kopru('/lg/giris', { ip: f.ip.value.trim(), ad: 'LG TV' });
+      S.bagMsj = 'TV ekranında çıkan izin sorusuna Evet de…'; ciz();
+      for (let i = 0; i < 20; i++){            // ~60 sn izin bekle
+        await new Promise(r => setTimeout(r, 3000));
+        const d = await kopru('/lg/durum');
+        if (d.bagli){ S.bagMsj = 'Televizyon bağlandı.'; break; }
+        if (d.hata && !d.istem && i > 3) throw new Error('TV yanıt vermedi: ' + d.hata + '. TV açık ve aynı ağda mı?');
+        if (i === 19) throw new Error('İzin gelmedi. TV\'yi açıp tekrar dene.');
+      }
+    } else if (tur === 'cosa'){
+      const a = await kopru('/cosa/giris', { eposta: f.eposta.value, sifre: f.sifre.value });
+      S.bagMsj = (a.cihaz || 0) + ' termostat bulundu.';
+    } else {
+      const a = await kopru('/meross/giris', { eposta: f.eposta.value, sifre: f.sifre.value, kod: f.kod.value || undefined });
+      kopru('/meross/tara', {}).catch(() => {});
+      S.bagMsj = (a.cihaz || 0) + ' Meross cihazı bulundu. Ev ağında yerleri aranıyor.';
+    }
+    S.bagMesgul = false; S.bag = null;
+    await yukle();
+  } catch (e) { S.bagMesgul = false; S.bagHata = true; S.bagMsj = e.message; ciz(); }
+}
+
+/* ---------- 2. Tanımla ---------- */
+function tanimCiz(){
+  const c = S.secili, s = sinif(c);
+  const kat = [1,2,3].map(n => `<button type="button" data-kat="${n}" aria-pressed="${S.kat === n}">Kat ${n}</button>`).join('');
+  const tur = s.secenek.map(k => `<button type="button" data-kind="${k}" aria-pressed="${S.kind === k}">${svg(KIND[k][1])}${KIND[k][0]}</button>`).join('');
+  return `<button type="button" class="btn ince" data-geri style="margin-left:-10px">‹ Geri</button>
+    <div class="tanim-ic"><div>
+      <h2>${esc(c.ad)}</h2>
+      <p class="alt">${esc(kaynak(c))} · ${esc(s.ad)}. Panelde nasıl görüneceğini seç.</p>
+      <div class="tanim">
+        <label class="alan">Paneldeki adı<input class="girdi" id="ad" maxlength="40" value="${esc(S.ad)}" autocomplete="off"></label>
+        ${s.secenek.length > 1 ? `<fieldset><legend>Türü</legend><div class="secim">${tur}</div></fieldset>` : ''}
+        <fieldset><legend>Hangi katta?</legend><div class="secim">${kat}</div></fieldset>
+      </div>
+    </div>
+    <aside class="onizle"><p>Panelde böyle görünecek</p>
+      <div class="satir"><span class="ik">${svg(KIND[S.kind][1])}</span><span class="met"><b id="on-ad">${esc(S.ad || 'Adsız')}</b><small>${KIND[S.kind][0]} · Kat ${S.kat}</small></span></div>
+    </aside></div>
+    <div class="eylem"><button type="button" class="btn" id="ileri" ${S.ad.trim() ? '' : 'disabled'}>Plana yerleştir</button></div>
+    <p class="not">Sonraki adımda ev paneli Kat ${S.kat} planıyla açılır; cihazın yerine dokunup Kaydet'e basman yeter.${S.kind === 'strip' ? ' LED şerit için en az 2 nokta seç.' : S.kind === 'cover' ? ' Perde için başlangıç ve bitiş noktası seç.' : ''}</p>`;
+}
+
+/* ---------- 3. Ev paneline devret ---------- */
+function devret(){
+  const c = S.secili;
+  try { localStorage.setItem('aksi-yeni-aksesuar', JSON.stringify({ t: Date.now(), name: S.ad.trim(), kind: S.kind, src: kaynak(c), extId: c.id, floor: S.kat })); } catch { }
+  S.adim = 2; ciz();
+  setTimeout(() => location.href = '/akilli-ev/', 400);
+}
+
+function ciz(){
+  adimCiz();
+  $('ana').innerHTML = S.adim === 0 ? bulCiz() : S.adim === 1 ? tanimCiz()
+    : '<div class="durum"><span class="spin"></span>Ev paneli açılıyor…</div>';
+}
+
+/* ---------- olaylar ---------- */
+$('ana').addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.id === 'yenile') return yukle();
+  if (t.dataset.sec){
+    const c = (S.veri.cihazlar || []).find(x => x.id === t.dataset.sec); if (!c) return;
+    const s = sinif(c);
+    Object.assign(S, { secili: c, ad: c.ad.replace(/\s·\s\d+$/, '').slice(0, 40), kind: s.varsay, adim: 1 });
+    try { S.kat = +localStorage.getItem('aksongur-kat') || 1; } catch { S.kat = 1; }
+    ciz(); window.scrollTo({ top: 0 }); return;
+  }
+  if (t.dataset.bag){ S.bag = S.bag === t.dataset.bag ? null : t.dataset.bag; S.bagMsj = ''; ciz(); const g = document.querySelector('form.bag .girdi'); if (g) g.focus(); return; }
+  if ('kapat' in t.dataset){ S.bag = null; S.bagMsj = ''; ciz(); return; }
+  if ('geri' in t.dataset){ S.adim = 0; ciz(); return; }
+  if (t.dataset.kind){ S.kind = t.dataset.kind; ciz(); return; }
+  if (t.dataset.kat){ S.kat = +t.dataset.kat; ciz(); return; }
+  if (t.id === 'ileri') return devret();
+});
+$('ana').addEventListener('input', e => {
+  if (e.target.id !== 'ad') return;
+  S.ad = e.target.value; $('on-ad').textContent = S.ad || 'Adsız'; $('ileri').disabled = !S.ad.trim();
+});
+$('ana').addEventListener('submit', e => {
+  const f = e.target.closest('form.bag'); if (!f) return;
+  e.preventDefault(); if (!S.bagMesgul) baglan(f.dataset.form, f.elements);
+});
+
+/* ---------- açılış: yalnız yönetici ---------- */
+if (hesap.koru('ev')){
+  const k = hesap.kullanici();
+  if (k && k.rol !== 'yonetici'){ adimCiz(); $('ana').innerHTML = '<h2>Yalnız yönetici cihaz ekleyebilir</h2><p class="alt">Bir cihazın panele eklenmesini istiyorsan yöneticiye söyle.</p><div class="eylem"><a class="btn ikincil" href="/Aksi/">Aksi\'ye dön</a></div>'; }
+  else yukle();
+}
+}
+</script>
+</body>
+</html>
