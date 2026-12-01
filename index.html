@@ -91,7 +91,7 @@ h1{font-family:var(--f-display);font-size:20px;font-weight:700;margin:0;line-hei
 .lbtn > svg,.lbtn .spin{flex:none;color:#5a3a0c}
 .lbtn .bt{display:grid;min-width:0}
 .lbtn .bt span{font-size:12.5px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
-.lbtn .bt small{font-size:10.5px;color:#5a3a0c;font-family:var(--f-mono)}
+.lbtn .bt small{font-size:11.5px;color:#5a3a0c;font-weight:500}
 .lbtn:active{transform:scale(.97)}
 .lbtn.off{opacity:0;transform:scale(.85)}
 .lbtn.busy{opacity:.6;box-shadow:none;cursor:progress}
@@ -397,6 +397,18 @@ body.sabit-acik{overflow:hidden}
   .lbtn{min-height:68px}
   .lbtn .bt span{font-size:16px}
 }
+
+/* Critique K3–K5 (2026-12-01) */
+.uy.sakin{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:8px 14px}
+.uy.sakin .uy-bas{margin:0}.uy.sakin .uy-rozet{display:none}.uy.sakin .uy-bos{padding:0}
+.uy.sakin .uy-ars{flex-basis:100%}
+@media (min-width:700px) and (min-height:900px) and (orientation:portrait){
+  .open{flex:none;padding:8px}
+  .icon svg{width:clamp(140px,15vh,180px)}
+  .card{justify-content:flex-start}
+  .wrap{flex:none}
+}
+@media (orientation:landscape) and (max-height:500px){ .name small{display:none} }
 </style>
 </head>
 <body class="oturumsuz">
@@ -561,7 +573,7 @@ body.sabit-acik{overflow:hidden}
       <p class="meta" id="m-boat"></p>
       <dl class="status" id="s-boat"></dl>
       <div class="lights">
-        <h3>Açık ışıklar <span class="count" id="c-boat">0</span></h3>
+        <h3 id="h-boat-isik" hidden>Açık ışıklar <span class="count" id="c-boat">0</span></h3>
         <div class="btns" id="b-boat"></div>
       </div>
     </section>
@@ -859,6 +871,7 @@ function render(place){
   const on = state[place].filter(l => l.on);
   const c = document.getElementById("c-"+place);
   c.textContent = on.length; c.classList.toggle("zero", on.length === 0);
+  if (place === "boat") document.getElementById("h-boat-isik").hidden = on.length === 0;   // tekne ışıkları uzaktan görülmüyor: sayaç yalnız veri varken
   box.innerHTML = "";
   if (!on.length) box.innerHTML = place === "boat" ? '<span class="empty">Tekne ışıkları panelden, Bluetooth ile</span>' : state.homeStatus.ilk ? '<span class="empty">Yükleniyor…</span>' : !state.homeStatus.hub ? '<span class="empty">Ev köprüsüne ulaşılamadı</span>' : '<span class="empty">Tüm ışıklar kapalı</span>';
   for (const l of on){
@@ -874,7 +887,8 @@ function render(place){
       b.innerHTML = `${BULB}<span class="bt"><span>${l.name}</span><small>${WARN}Tekrar dene</small></span>`;
     } else {
       b.setAttribute("aria-label", l.name+" ışığını kapat");
-      b.innerHTML = `${BULB}<span class="bt"><span>${l.name}</span><small>${l.where} · kapat</small></span>`;
+      const yer = l.where && !l.name.toLocaleLowerCase("tr").includes(String(l.where).toLocaleLowerCase("tr")) ? l.where + " · " : "";
+      b.innerHTML = `${BULB}<span class="bt"><span>${l.name}</span><small>${yer}dokun, kapat</small></span>`;
     }
     b.addEventListener("click", () => switchOff(place, l.id));
     box.appendChild(b);
@@ -1450,6 +1464,7 @@ function uyariCiz(){
   r.setAttribute("aria-label", aktif.length ? `${aktif.length} görülmemiş uyarı` : "Görülmemiş uyarı yok");
   $("uy-liste").innerHTML = aktif.map(u => uyariSatiri(u, false)).join("");
   $("uy-bos").hidden = aktif.length > 0;
+  $("uy").classList.toggle("sakin", !aktif.length);
   $("uy-bos").textContent = hepsi.length ? "Görülmemiş uyarı yok." : "Şu an uyarı yok.";
   $("uy-ars").hidden = !arsiv.length;
   $("uy-ars-ad").textContent = `Arşiv (${arsiv.length})`;
