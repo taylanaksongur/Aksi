@@ -24,6 +24,7 @@ Değerlendirdiğin başlıklar:
 8. **Hata ve güvenlik:** Geri alınamaz işlemlerde onay, bağlantı yokken ne gösterildiği.
 
 Çalışma şeklin:
+- Yöntem: `.claude/skills/aksi-tasarim/SKILL.md` (critique, audit, polish, adapt) ve `reference/ux-kurallari.md` kontrol listesi. Ekranı `scripts/ekran.py` ile dört boyutta görüntüleyip bak; yalnız koda bakarak değerlendirme.
 - Kökteki `degerlendirme-gecmisi.md` dosyasını oku; orada reddedilmiş önerileri tekrar sunma.
 - Önce son değişikliği bul (`git log -1 --stat`, `git diff HEAD~1`), sonra o değişikliğin dokunduğu ekranı bütün olarak değerlendir.
 - Yalnızca kod okuyarak çıkarım yapıyorsan bunu belirt; emin olmadığın şeyi kesin bulgu gibi yazma.
