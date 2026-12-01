@@ -73,7 +73,7 @@ h1{font-family:var(--f-display);font-size:20px;font-weight:700;margin:0;line-hei
 .status{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px;margin:0}
 .status div{min-width:0;background:var(--panel-2);border-radius:12px;padding:6px 10px}
 .status div.warn{box-shadow:inset 0 0 0 1px rgba(255,107,129,.5)}
-.status dt{font-family:var(--f-display);font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.12em;color:var(--muted)}
+.status dt{font-family:var(--f-body);font-size:12px;font-weight:500;color:var(--muted)}
 .status dd{margin:0;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.35;transition:opacity .3s}
 .status dd small{font-size:12px;font-weight:500;color:var(--muted);margin-left:6px}
 .status dd.ok{color:var(--ok)}
@@ -82,7 +82,7 @@ h1{font-family:var(--f-display);font-size:20px;font-weight:700;margin:0;line-hei
 .card.stale .status div:not(.link) dd{opacity:.45}
 
 /* Işık butonları: yalnızca açık ışıklar */
-.lights h3{font-family:var(--f-display);font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.lights h3{font-family:var(--f-display);font-size:13px;font-weight:600;color:var(--muted);margin:0 0 8px;display:flex;align-items:center;gap:8px}
 .count{background:var(--warm);color:#2a1a05;border-radius:999px;font-size:11px;padding:1px 8px;letter-spacing:0;font-family:var(--f-mono)}
 .count.zero{background:var(--panel-2);color:var(--muted)}
 .btns{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}
@@ -315,7 +315,7 @@ body:not(.oturumsuz) .auth{display:none}
 /* Ortak uyarı merkezi (Y2) */
 .uy{grid-column:1/-1;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:10px 14px 12px;min-width:0}
 .uy-bas{display:flex;align-items:center;gap:8px;margin:0 0 6px}
-.uy-bas h3{font-family:var(--f-display);font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0}
+.uy-bas h3{font-family:var(--f-display);font-size:13px;font-weight:600;color:var(--muted);margin:0}
 .uy-rozet{background:var(--danger);color:#2a0710;border-radius:999px;font-size:11px;min-width:22px;text-align:center;padding:1px 8px;font-family:var(--f-mono);font-weight:600}
 .uy-rozet.zero{background:var(--panel-2);color:var(--muted)}
 .uy-liste{list-style:none;margin:0;padding:0;display:grid;gap:6px}
@@ -351,7 +351,7 @@ body.sabit-acik{overflow:hidden}
 .sb-tarih{font-family:var(--f-display);font-size:clamp(16px,4.5vw,28px);color:var(--muted);margin-top:6px}
 .sb-ozet{display:grid;gap:10px;width:100%;max-width:520px}
 .sb-kart{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:12px 16px;text-align:left;min-width:0}
-.sb-kart h3{font-family:var(--f-display);font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 4px}
+.sb-kart h3{font-family:var(--f-display);font-size:14px;font-weight:600;color:var(--muted);margin:0 0 4px}
 .sb-kart .b{font-family:var(--f-mono);font-size:clamp(22px,6vw,34px);font-weight:500}
 .sb-kart .b.lit{color:var(--warm)}.sb-kart .b.bad{color:var(--danger)}.sb-kart .b.ok{color:var(--ok)}
 .sb-kart p{margin:2px 0 0;color:var(--muted);font-size:clamp(13px,3.4vw,16px);overflow-wrap:anywhere}
@@ -373,6 +373,28 @@ body.sabit-acik{overflow:hidden}
 @media (min-width:700px) and (min-height:900px) and (orientation:portrait){ #ana{grid-template-rows:1fr auto} }
 @media (prefers-reduced-motion:reduce){
   *{transition:none!important;animation:none!important}
+}
+
+/* Tasarım düzeltmeleri T1–T6 (2026-12-01) */
+.hk-kim .surum{font-family:var(--f-mono);font-size:11.5px;margin-top:4px}
+@media (max-width:699px){ .sb-btn{display:none} }
+.status dd.muted{color:var(--muted);font-weight:500;font-size:15px}
+.status dd.muted small{display:block;margin:0}
+.meta:empty{display:none}
+.win.lit{filter:drop-shadow(0 0 5px #ffbf5e) drop-shadow(0 0 14px rgba(255,191,94,.55))}
+/* Tablet yatay: sabit ekran gibi kartlar yüksekliği doldursun */
+@media (min-width:900px) and (orientation:landscape) and (min-height:600px){
+  body{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
+  .wrap{flex:1;width:100%;grid-template-rows:auto 1fr auto;gap:16px}
+  .grid{gap:16px;grid-template-rows:1fr auto}
+  .card{padding:20px;gap:16px}
+  .open{flex:1;flex-direction:column;justify-content:center;gap:10px;padding:12px}
+  .icon svg{width:clamp(160px,22vh,240px)}
+  .name{font-size:28px;text-align:center}
+  .name small{font-size:14px}
+  .go{margin-left:0;font-size:14px;padding:6px 14px}
+  .lbtn{min-height:68px}
+  .lbtn .bt span{font-size:16px}
 }
 </style>
 </head>
@@ -461,7 +483,6 @@ body.sabit-acik{overflow:hidden}
       <div class="sub" id="clock">Ev ve tekne tek ekranda</div>
     </div>
     <ul class="strip" id="strip" aria-label="Özet"></ul>
-    <span class="demo ver" title="Sürüm" style="background:transparent;border:1px solid var(--line,#2c3670);color:var(--muted,#8c94c9);font-family:'IBM Plex Mono',monospace">v1.0</span>
     <button type="button" class="sb-btn" id="sb-btn" aria-label="Sabit ekran modunu aç">
       <svg class="wi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Sabit ekran</button>
     <div class="hk" id="hk">
@@ -471,7 +492,7 @@ body.sabit-acik{overflow:hidden}
         <svg class="cv" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
       </button>
       <div class="hk-menu" id="hk-menu" role="menu" aria-labelledby="hk-btn" hidden>
-        <div class="hk-kim"><b id="hk-tam"></b><span id="hk-rol"></span><span class="esit" id="hk-esit">Ayarlar eşitleniyor…</span></div>
+        <div class="hk-kim"><b id="hk-tam"></b><span id="hk-rol"></span><span class="esit" id="hk-esit">Ayarlar eşitleniyor…</span><span class="surum">Sürüm 1.1</span></div>
         <button type="button" role="menuitem" id="hk-kul" hidden>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c1.8.7 3 2.4 3.5 5.2"/></svg>Kullanıcılar</button>
         <button type="button" role="menuitem" id="hk-sifre">
@@ -776,10 +797,9 @@ function renderStatus(){
   const h = state.homeStatus, b = state.boatStatus;
   const acik = state.home.filter(l => l.on).length;
   document.getElementById("s-home").innerHTML =
-    stat("iHost", h.ilk ? "Bağlanıyor" : h.hub ? "Bağlı" : "Ulaşılamıyor", "", {cls: h.ilk ? "" : h.hub ? "ok" : "bad", link:true}) +
-    stat("Işıklar", h.hub ? acik + " açık" : "--", h.hub ? state.home.length + " kanal" : "");
+    stat("iHost", h.ilk ? "Bağlanıyor" : h.hub ? "Bağlı" : "Ulaşılamıyor", h.hub ? state.home.length + " kanal" : "", {cls: h.ilk ? "" : h.hub ? "ok" : "bad", link:true});
   document.getElementById("s-boat").innerHTML =
-    stat("Uzaktan izleme", "Yok", "Ağ geçidi kartı bekleniyor", {cls: "bad", link:true});
+    stat("Uzaktan izleme", "Henüz kurulmadı", "Ağ geçidi kartı bekleniyor", {cls: "muted", link:true});
   document.getElementById("card-home").classList.toggle("stale", !h.hub && !h.ilk);
   document.getElementById("card-boat").classList.toggle("stale", false);
   renderMeta();
@@ -804,8 +824,8 @@ function renderMeta(){
     const son = sonPanel && sonPanel.alan === ALAN[p]
       ? `<span class="son">Son açtığın<span class="sr"> panel,</span><small>· ${CIHAZDA[sonPanel.cihaz] ? CIHAZDA[sonPanel.cihaz] + ", " : ""}${ago(now - sonPanel.zaman)}</small></span>` : "";
     document.getElementById("m-"+p).innerHTML =
-      (stale[p] ? '<span class="last">Son bilinen değerler</span>' + son : (son || "<span>Durum</span>")) +
-      (state.updated[p] ? `<span>Güncelleme: ${ago(now - state.updated[p])}</span>` : (p === "boat" ? "<span>Panelden Bluetooth ile</span>" : ""));
+      (stale[p] ? '<span class="last">Son bilinen değerler</span>' + son : (son || "")) +
+      (state.updated[p] ? `<span>Güncelleme: ${ago(now - state.updated[p])}</span>` : "");
   }
 }
 
@@ -827,7 +847,7 @@ function renderStrip(){
 function paintWindows(){
   for (const place of ["home","boat"]) for (const l of state[place]){
     const el = document.querySelector(`[data-win="${l.id}"]`);
-    if (el) el.setAttribute("fill", l.on ? "var(--warm)" : "var(--off)");
+    if (el){ el.setAttribute("fill", l.on ? "var(--warm)" : "var(--off)"); el.classList.toggle("lit", l.on); }
   }
 }
 
