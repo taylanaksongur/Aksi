@@ -96,6 +96,52 @@
   }
 
   // ---------- oturum ----------
+
+  /* ---------- tema: site ve panel zemin renkleri (kişisel ayar 'tema', üç sayfada geçerli) ----------
+     {ad:'lacivert'} varsayılan; {ad:'ozel', renk:'#rrggbb'} seçilen renkten türetilir. Vurgu ve durum renkleri değişmez. */
+  const TEMALAR = {
+    lacivert: { ad: 'Lacivert', bg: '#0f1430', panel: '#181f45', panel2: '#20295a', line: '#2c3670', off: '#2a3266', isik: '#1a2256', muted: '#8c94c9' },
+    gece:     { ad: 'Gece',     bg: '#0e0f13', panel: '#17181e', panel2: '#1f2129', line: '#2c2f3a', off: '#262833', isik: '#1b1c24', muted: '#9a9cab' },
+    grafit:   { ad: 'Grafit',   bg: '#15181d', panel: '#1e232a', panel2: '#272d36', line: '#363e4a', off: '#2d343e', isik: '#222830', muted: '#98a2b0' },
+    deniz:    { ad: 'Derin deniz', bg: '#0b1a1f', panel: '#12262d', panel2: '#19323b', line: '#24454f', off: '#1e3a43', isik: '#123039', muted: '#8fb3bd' },
+    orman:    { ad: 'Orman',    bg: '#0f1a14', panel: '#16241c', panel2: '#1e3026', line: '#2b4235', off: '#24382c', isik: '#18291f', muted: '#98b5a4' },
+    mor:      { ad: 'Mor gece', bg: '#1a1230', panel: '#231a42', panel2: '#2d2254', line: '#3d3070', off: '#33285e', isik: '#251a4a', muted: '#a69bd0' },
+    bordo:    { ad: 'Bordo',    bg: '#1f0f14', panel: '#2b161d', panel2: '#372029', line: '#4a2c38', off: '#3e2430', isik: '#2e141c', muted: '#c09aa6' },
+  };
+  function hsl(h, s, l) {   // → #rrggbb
+    const f = n => { const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l); const c = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); return Math.round(c * 255).toString(16).padStart(2, '0'); };
+    return '#' + f(0) + f(8) + f(4);
+  }
+  function temaRenk(t) {
+    if (t && t.ad === 'ozel' && /^#[0-9a-f]{6}$/i.test(t.renk || '')) {
+      const [r, g, b] = [1, 3, 5].map(i => parseInt(t.renk.slice(i, i + 2), 16) / 255);
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+      let h = 0; if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360;
+      const sat = Math.max(0.12, Math.min(0.55, d / (1 - Math.abs(mx + mn - 1) || 1)));
+      return { ad: 'Özel', bg: hsl(h, sat, 0.11), panel: hsl(h, sat, 0.165), panel2: hsl(h, sat, 0.22), line: hsl(h, sat * 0.9, 0.3), off: hsl(h, sat * 0.6, 0.23), isik: hsl(h, sat, 0.18), muted: hsl(h, 0.25, 0.68) };
+    }
+    return TEMALAR[(t && t.ad) || 'lacivert'] || TEMALAR.lacivert;
+  }
+  let temaSon = '';
+  function temaUygula(t) {
+    const anahtar = JSON.stringify(t || {});
+    if (anahtar === temaSon) return;
+    temaSon = anahtar;
+    const k = temaRenk(t), kok = document.documentElement.style, varsayilan = !t || !t.ad || t.ad === 'lacivert';
+    const v = { '--bg': k.bg, '--panel': k.panel, '--panel-2': k.panel2, '--line': k.line, '--off': k.off, '--bg-isik': k.isik, '--muted': k.muted };
+    for (const a in v) varsayilan ? kok.removeProperty(a) : kok.setProperty(a, v[a]);
+    let st = document.getElementById('aksi-tema-stil');
+    if (varsayilan) { if (st) st.remove(); }
+    else {
+      if (!st) { st = document.createElement('style'); st.id = 'aksi-tema-stil'; (document.head || document.documentElement).appendChild(st); }
+      st.textContent = 'body{background:radial-gradient(1200px 700px at 50% 20%,var(--bg-isik) 0%,var(--bg) 60%) fixed,var(--bg)!important}';
+    }
+    const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', k.bg);
+    ls.koy('aksi-tema', anahtar);
+  }
+  const temaKontrol = () => { const v = (onbellek().kisisel || {}).veri; if (v && v.tema) temaUygula(v.tema); };
+  try { temaUygula(JSON.parse(ls.al('aksi-tema') || 'null') || ((onbellek().kisisel || {}).veri || {}).tema); } catch { }
+
   const hesap = {
     SUNUCU,
     HesapHatasi,
@@ -159,13 +205,22 @@
       oturumuTemizle();
     },
 
+    // ---------- tema ----------
+    tema: {
+      liste: () => Object.entries(TEMALAR).map(([id, t]) => ({ id, ad: t.ad, renk: t })),
+      renk: temaRenk,
+      simdiki: () => { try { return JSON.parse(ls.al('aksi-tema') || 'null') || { ad: 'lacivert' }; } catch { return { ad: 'lacivert' }; } },
+      onizle: temaUygula,
+      kaydet(t) { temaUygula(t); return hesap.kisisel.ayarla({ tema: t }).catch(() => { }); },
+    },
+
     // ---------- kişisel ayarlar ----------
     kisisel: {
       onbellek: () => onbellek().kisisel || { veri: null, surum: 0 },
       async oku() {
         try {
           const a = await istek('GET', '/ayarlar/kisisel');
-          onbellegeYaz({ kisisel: a });
+          onbellegeYaz({ kisisel: a }); temaKontrol();
           return Object.assign({ cevrimdisi: false }, a);
         } catch (e) {
           if (e.ag) return Object.assign({ cevrimdisi: true }, hesap.kisisel.onbellek());
@@ -211,7 +266,7 @@
             const a = await istek('PUT', '/ayarlar/kisisel', { veri, surum: k.surum }, secenek);
             // İstek sürerken yeni ayarla() geldiyse onun değişikliği bekleyende kalsın.
             const kalan = kalanBekleyen(bekleyen, bz);
-            onbellegeYaz(Object.assign({ kisisel: { veri: Object.assign({}, veri, kalan.bekleyen), surum: a.surum, guncelleme: a.guncelleme } }, kalan));
+            onbellegeYaz(Object.assign({ kisisel: { veri: Object.assign({}, veri, kalan.bekleyen), surum: a.surum, guncelleme: a.guncelleme } }, kalan)); temaKontrol();
             return { veri, surum: a.surum, guncelleme: a.guncelleme, cevrimdisi: false };
           } catch (e) {
             if (e.durum === 409) { cakismaCoz(e); continue; }

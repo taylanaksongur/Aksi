@@ -409,6 +409,22 @@ body.sabit-acik{overflow:hidden}
   .wrap{flex:none}
 }
 @media (orientation:landscape) and (max-height:500px){ .name small{display:none} }
+
+/* Görünüm (tema) */
+dialog.gr{border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--fg);padding:0;width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
+dialog.gr::backdrop{background:rgba(0,0,0,.55)}
+.gr-ic{padding:18px;display:grid;gap:14px}
+.gr-ic h2{font-family:var(--f-display);font-size:20px;margin:0}
+.gr-alt{margin:-6px 0 0;color:var(--muted);font-size:13px}
+.gr-liste{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.gr-sec{display:grid;gap:6px;padding:8px;border-radius:14px;border:2px solid transparent;text-align:left;font-weight:600;font-size:13px;min-height:44px}
+.gr-sec[aria-checked=true]{border-color:var(--accent)}
+.gr-sec .om{height:44px;border-radius:10px;padding:7px;display:grid;grid-template-columns:1fr 1fr;gap:5px;border:1px solid rgba(255,255,255,.08)}
+.gr-sec .om i{border-radius:5px;display:block}
+.gr-ozel{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:0 4px;font-weight:600}
+.gr-ozel input{width:56px;height:40px;border:1px solid var(--line);border-radius:10px;background:none;padding:2px}
+.gr-eylem{display:flex;gap:8px;justify-content:flex-end}
+.gr-eylem button{min-height:48px;padding:0 18px}
 </style>
 </head>
 <body class="oturumsuz">
@@ -510,6 +526,8 @@ body.sabit-acik{overflow:hidden}
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c1.8.7 3 2.4 3.5 5.2"/></svg>Kullanıcılar</button>
         <a role="menuitem" id="hk-cihaz" href="cihaz-ekle.html" hidden>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>Cihaz ekle</a>
+        <button type="button" role="menuitem" id="hk-gorunum">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>Görünüm</button>
         <button type="button" role="menuitem" id="hk-sifre">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10.5" width="16" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3M12 14.5v2"/></svg>Şifremi değiştir</button>
         <button type="button" role="menuitem" class="cikis" id="hk-cikis">
@@ -591,6 +609,17 @@ body.sabit-acik{overflow:hidden}
   </main>
 
   <footer id="alt"></footer>
+
+  <!-- GÖRÜNÜM: zemin ve panel rengi (kişisel ayar, üç sayfada geçerli) -->
+  <dialog class="gr" id="gr" aria-labelledby="h-gr">
+    <form method="dialog" class="gr-ic">
+      <h2 id="h-gr">Görünüm</h2>
+      <p class="gr-alt">Zemin ve panel rengi. Seçim ev ve tekne panelinde de geçerli, giriş yaptığın her cihazda aynı olur.</p>
+      <div class="gr-liste" id="gr-liste" role="radiogroup" aria-label="Renk"></div>
+      <label class="gr-ozel"><span>Özel renk</span><input type="color" id="gr-renk" value="#2c3670"></label>
+      <div class="gr-eylem"><button type="button" class="ikincil" id="gr-sifirla">Varsayılana dön</button><button class="birincil" value="kapat">Tamam</button></div>
+    </form>
+  </dialog>
 
   <!-- KULLANICILAR (yalnız yönetici) -->
   <section class="kl" id="v-kul" hidden aria-labelledby="h-kul">
@@ -1215,6 +1244,18 @@ $("hk-cikis").addEventListener("click", async () => {
   girisGoster("Çıkış yapıldı.", true);
 });
 $("hk-kul").addEventListener("click", () => { menuKapat(false); kullanicilariAc(); });
+/* Görünüm: renk seçince hemen uygulanır ve kişisel ayara yazılır */
+function gorunumCiz(){
+  const simdi = hesap.tema.simdiki(), ozel = simdi.ad === "ozel";
+  $("gr-liste").innerHTML = hesap.tema.liste().map(t => `<button type="button" class="gr-sec" role="radio" data-tema="${t.id}" aria-checked="${!ozel && (simdi.ad || "lacivert") === t.id}" style="background:${t.renk.bg}">
+    <span class="om" style="background:${t.renk.bg}" aria-hidden="true"><i style="background:${t.renk.panel}"></i><i style="background:${t.renk.panel2}"></i></span>${t.ad}</button>`).join("");
+  if (ozel) $("gr-renk").value = simdi.renk;
+}
+$("hk-gorunum").addEventListener("click", () => { menuKapat(false); gorunumCiz(); $("gr").showModal(); });
+$("gr-liste").addEventListener("click", e => { const b = e.target.closest("[data-tema]"); if (!b) return; hesap.tema.kaydet({ad: b.dataset.tema}); gorunumCiz(); });
+$("gr-renk").addEventListener("input", e => hesap.tema.onizle({ad: "ozel", renk: e.target.value}));
+$("gr-renk").addEventListener("change", e => { hesap.tema.kaydet({ad: "ozel", renk: e.target.value}); gorunumCiz(); });
+$("gr-sifirla").addEventListener("click", () => { hesap.tema.kaydet({ad: "lacivert"}); gorunumCiz(); });
 $("hk-sifre").addEventListener("click", () => { menuKapat(false); sifreAc(); });
 
 /* ---------- kullanıcılar ekranı ---------- */
