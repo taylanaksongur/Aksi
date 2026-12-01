@@ -429,6 +429,15 @@ dialog.gr::backdrop{background:rgba(0,0,0,.55)}
 /* Açık tema: sarı yazılar açık zeminde okunur kalsın */
 .tema-acik .chip.lit b,.tema-acik .meta .last,.tema-acik .auth .not b,.tema-acik .rozet.yon{color:#9a5600}
 .tema-acik .hk-menu,.tema-acik dialog.gr{box-shadow:0 16px 40px -16px rgba(20,30,70,.35)}
+
+/* Logo (koyu/açık temaya göre iki görsel) */
+.tema-acik .koyu,html:not(.tema-acik) .acik{display:none!important}
+.logo-tam{width:min(300px,70vw);height:auto;display:block}
+h1.marka{display:flex;align-items:center;gap:8px}
+.ttl:has(h1.marka){align-items:center}
+.logo-simge{height:30px;width:auto;display:block}
+@media (min-width:700px){ .logo-tam{width:340px} .logo-simge{height:34px} }
+@media (min-width:900px) and (orientation:landscape){ .logo-tam{width:400px} }
 </style>
 </head>
 <body class="oturumsuz">
@@ -437,20 +446,9 @@ dialog.gr::backdrop{background:rgba(0,0,0,.55)}
 <div class="auth" id="auth">
   <div class="auth-kart">
     <div class="auth-marka">
-      <svg viewBox="0 0 240 130" aria-hidden="true">
-        <path d="M14 58 L62 22 L110 58" fill="none" stroke="var(--accent)" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
-        <rect x="26" y="52" width="72" height="62" rx="5" fill="var(--panel-2)" stroke="var(--accent)" stroke-width="5"/>
-        <rect x="38" y="64" width="18" height="12" rx="2" fill="var(--warm)"/>
-        <rect x="68" y="64" width="18" height="12" rx="2" fill="var(--off)"/>
-        <rect x="54" y="90" width="16" height="24" rx="2" fill="var(--accent)"/>
-        <line x1="178" y1="22" x2="178" y2="78" stroke="var(--cool)" stroke-width="4" stroke-linecap="round"/>
-        <circle cx="178" cy="18" r="5" fill="var(--warm)"/>
-        <path d="M160 78 L164 58 L206 58 L212 78 Z" fill="var(--panel-2)" stroke="var(--cool)" stroke-width="4" stroke-linejoin="round"/>
-        <path d="M124 78 H230 L216 104 H138 Z" fill="var(--cool)" stroke="var(--cool)" stroke-width="4" stroke-linejoin="round"/>
-        <path d="M120 118 q10 -7 20 0 t20 0 t20 0 t20 0 t20 0 t20 0" fill="none" stroke="var(--cool)" stroke-width="3" opacity=".5" stroke-linecap="round"/>
-      </svg>
-      <h1>Aksi</h1>
-      <p>Ev ve tekne tek ekranda</p>
+      <h1 class="sr">Aksi</h1>
+      <img class="logo-tam koyu" src="logo.webp" alt="Aksi, ev ve tekne otomasyonu" width="463" height="480">
+      <img class="logo-tam acik" src="logo-acik.webp" alt="Aksi, ev ve tekne otomasyonu" width="463" height="480">
     </div>
 
     <div class="auth-govde">
@@ -512,7 +510,7 @@ dialog.gr::backdrop{background:rgba(0,0,0,.55)}
 <div class="wrap">
   <header>
     <div class="ttl">
-      <h1>Aksi</h1>
+      <h1 class="marka"><img class="logo-simge koyu" src="logo-simge.webp" alt="" width="231" height="144"><img class="logo-simge acik" src="logo-simge-acik.webp" alt="" width="231" height="144">Aksi</h1>
       <div class="sub" id="clock">Ev ve tekne tek ekranda</div>
     </div>
     <ul class="strip" id="strip" aria-label="Özet"></ul>

@@ -1,6 +1,6 @@
 /* Aksi servis çalışanı (kapsam /Aksi/). Sorun çıkarsa KAPALI'yı true yapıp yayınla: önbellekler silinir, çalışan kendini kaldırır. */
 const KAPALI = false;
-const SURUM = "aksi-v1";
+const SURUM = "aksi-v2";
 const HTML_ZAMAN_ASIMI = 3000;
 const YAZI_TIPI = ["fonts.googleapis.com", "fonts.gstatic.com"];
 const OTURUM_DOSYA = /\/(hesap\.js|esitle\.js)$/;   // oturum/yetki kodu: önce ağ, yalnız ağ yoksa önbellek (eski kod çevrimiçinde çalışmaz)
