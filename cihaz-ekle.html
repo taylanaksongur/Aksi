@@ -205,7 +205,7 @@ function bulCiz(){
       <h3>Hesap bağla</h3>
       <div class="hesap">${hb}</div>
       ${bagForm()}
-      ${(v.meross || {}).bagli ? taniCiz() : ''}
+      ${taniCiz(v)}
       ${var_.length ? `<details><summary><h3 style="display:inline-flex;margin:22px 0 8px">Zaten panelde <span class="say">${var_.length}</span></h3></summary><ul class="liste">${var_.map(c => satir(c, false)).join('')}</ul></details>` : ''}` : ''}
     <p class="not">Yeni bir Zigbee cihazı önce iHost uygulamasından eşleştirilir, sonra burada görünür. Kameralar <a href="/akilli-ev/">ev panelinin</a> Ayarlar → Kameralar bölümünden eklenir.</p>`;
 }
@@ -221,8 +221,11 @@ function hesapKartlari(v){
 }
 
 /* Meross hub tanısı: duman sensörü durum kodlarını netleştirmek için ham yanıtı gösterir (şifre/anahtar içermez) */
-function taniCiz(){
-  return `<div style="margin-top:10px"><button type="button" class="btn ince" id="tani" ${S.tani === '…' ? 'disabled' : ''}>${S.tani === '…' ? '<span class="spin"></span>Hub soruluyor' : 'Meross hub tanısı'}</button>
+function taniCiz(v){
+  const mr = (v.meross || {}).bagli, dt = (v.digiturk || {}).eslesti;
+  if (!mr && !dt) return '';
+  const d = (id, ad) => `<button type="button" class="btn ince" data-tani="${id}" ${S.tani === '…' ? 'disabled' : ''}>${ad}</button>`;
+  return `<div style="margin-top:10px">${S.tani === '…' ? '<span class="durum"><span class="spin"></span>Soruluyor…</span>' : (mr ? d('meross/hub-tani', 'Meross hub tanısı') : '') + (dt ? d('digiturk/tani', 'Digiturk tanısı') : '')}
     ${S.tani && S.tani !== '…' ? `<div class="bag" style="max-width:none"><pre class="mono" style="white-space:pre-wrap;font-size:12px;max-height:320px;overflow:auto;margin:0">${esc(S.tani)}</pre>
       <button type="button" class="btn ikincil" id="tani-kopya">Kopyala</button></div>` : ''}</div>`;
 }
@@ -309,7 +312,7 @@ function ciz(){
 $('ana').addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) return;
   if (t.id === 'yenile') return yukle();
-  if (t.id === 'tani'){ S.tani = '…'; ciz(); kopru('/meross/hub-tani', null, 40000).then(j => S.tani = JSON.stringify(j, null, 1), e => S.tani = e.message).then(ciz); return; }
+  if (t.dataset.tani){ S.tani = '…'; ciz(); kopru('/' + t.dataset.tani, null, 90000).then(j => S.tani = JSON.stringify(j, null, 1), e => S.tani = e.message).then(ciz); return; }
   if (t.id === 'tani-kopya'){ navigator.clipboard.writeText(S.tani).then(() => { t.textContent = 'Kopyalandı'; }, () => {}); return; }
   if (t.dataset.sec){
     const c = (S.veri.cihazlar || []).find(x => x.id === t.dataset.sec); if (!c) return;
