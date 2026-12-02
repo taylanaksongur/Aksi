@@ -67,7 +67,7 @@ button.satir:hover{border-color:var(--accent)}
 @keyframes d{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
 .hesap{display:grid;gap:8px}
-@media(min-width:700px){.hesap{grid-template-columns:repeat(3,1fr)}}
+@media(min-width:700px){.hesap{grid-template-columns:repeat(2,1fr)}}@media(min-width:1000px){.hesap{grid-template-columns:repeat(4,1fr)}}
 .hesap .satir{min-height:72px}
 form.bag{margin-top:12px;padding:14px;border-radius:14px;border:1px solid var(--line);display:grid;gap:12px;max-width:560px}
 label.alan{display:grid;gap:6px;font-size:14px;color:var(--muted)}
@@ -178,6 +178,7 @@ async function yukle(){
   try {
     const [v, acc] = await Promise.all([kopru('/cihazlar'), aksesuarlar()]);
     S.veri = v; S.acc = acc;
+    kopru('/tunel/durum').then(t => { S.tunel = t; ciz(); }, () => { });
   } catch (e) { S.hata = e.message; }
   S.yuk = false; ciz();
 }
@@ -217,7 +218,8 @@ function hesapKartlari(v){
   const lg = v.lg || {}, cs = v.cosa || {}, mr = v.meross || {};
   return k('lg','tv','LG televizyon', lg.ip && lg.bagli, lg.ip ? (lg.bagli ? lg.ip + ' · bağlı' : lg.istem ? 'TV\'de izin bekleniyor' : lg.ip + ' · bağlanamadı') : 'Henüz bağlı değil')
     + k('cosa','termo','Cosa termostat', cs.bagli, cs.bagli ? cs.cihaz + ' termostat' : 'Cosa hesabınla bağlan')
-    + k('meross','priz','Meross', mr.bagli, mr.bagli ? mr.cihaz + ' cihaz' : 'Meross hesabınla bağlan');
+    + k('meross','priz','Meross', mr.bagli, mr.bagli ? mr.cihaz + ' cihaz' : 'Meross hesabınla bağlan')
+    + k('tunel','diger','Sabit uzak erişim', S.tunel && S.tunel.calisiyor, S.tunel ? (S.tunel.calisiyor ? 'kopru.aksi.systems çalışıyor' : S.tunel.jeton ? 'Jeton kayıtlı, bağlanıyor' : 'Geçici adresle çalışıyor') : 'Durum alınıyor');
 }
 
 /* Meross hub tanısı: duman sensörü durum kodlarını netleştirmek için ham yanıtı gösterir (şifre/anahtar içermez) */
@@ -233,6 +235,12 @@ function bagForm(){
   if (!S.bag) return '';
   const msj = S.bagMsj ? `<div class="durum ${S.bagHata ? 'hata' : ''}" role="${S.bagHata ? 'alert' : 'status'}">${S.bagMesgul ? '<span class="spin"></span>' : ''}${esc(S.bagMsj)}</div>` : '';
   const dugme = t => `<div><button class="btn" ${S.bagMesgul ? 'disabled' : ''}>${t}</button> <button type="button" class="btn ince" data-kapat>Vazgeç</button></div>`;
+  if (S.bag === 'tunel') return `<form class="bag" data-form="tunel">
+    <p class="ipucu">Köprü şu an her yeniden başlatmada değişen geçici bir adresle çalışıyor; bu adres zaman zaman kopabiliyor. Cloudflare'deki <b>aksi-ihost</b> tünelinin jetonunu bir kez kaydedince köprü <b>kopru.aksi.systems</b> sabit adresini kullanır. Bilgisayar gerekmez, tünel iHost'ta çalışır.</p>
+    <p class="ipucu">Jetonu almak için ev bilgisayarında PowerShell'e yaz: <span class="mono">cloudflared tunnel token aksi-ihost | Set-Clipboard</span> Jeton panoya kopyalanır, aşağıya yapıştır.</p>
+    <label class="alan">Tünel jetonu<input class="girdi mono" name="jeton" type="password" autocomplete="off" required></label>
+    <p class="ipucu">Jeton yalnızca iHost'a kaydedilir; Aksi hesabına ve depoya yazılmaz. Kaydedince köprü kendini yeniden başlatır, ışıklara birkaç saniye ulaşılamaz.</p>
+    ${msj}${dugme('Kaydet')}</form>`;
   if (S.bag === 'lg') return `<form class="bag" data-form="lg">
     <label class="alan">Televizyonun IP adresi<input class="girdi mono" name="ip" inputmode="decimal" autocomplete="off" placeholder="192.168.68.…" value="${esc((S.veri.lg || {}).ip || '')}" required></label>
     <p class="ipucu">TV'de Ayarlar → Genel → Ağ bölümünde yazar. TV açık olmalı; bağlanınca ekranda çıkan izin sorusuna kumandayla Evet de.</p>
@@ -249,7 +257,12 @@ function bagForm(){
 async function baglan(tur, f){
   S.bagMesgul = true; S.bagHata = false; S.bagMsj = 'Bağlanılıyor…'; ciz();
   try {
-    if (tur === 'lg'){
+    if (tur === 'tunel'){
+      await kopru('/tunel/jeton', { jeton: f.jeton.value.trim() });
+      f.jeton.value = '';
+      S.bagMsj = 'Kaydedildi. Köprü yeniden başlıyor, sabit adres 1 dakika içinde devreye girer…'; ciz();
+      await new Promise(r => setTimeout(r, 45000));
+    } else if (tur === 'lg'){
       await kopru('/lg/giris', { ip: f.ip.value.trim(), ad: 'LG TV' });
       S.bagMsj = 'TV ekranında çıkan izin sorusuna Evet de…'; ciz();
       for (let i = 0; i < 20; i++){            // ~60 sn izin bekle
