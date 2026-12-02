@@ -222,7 +222,7 @@ function hesapKartlari(v){
 
 /* Meross hub tanısı: duman sensörü durum kodlarını netleştirmek için ham yanıtı gösterir (şifre/anahtar içermez) */
 function taniCiz(v){
-  const mr = (v.meross || {}).bagli, dt = (v.digiturk || {}).eslesti;
+  const mr = (v.meross || {}).bagli, dt = (v.digiturk || {}).ip || (v.cihazlar || []).some(c => c.id === 'dt:stb');
   if (!mr && !dt) return '';
   const d = (id, ad) => `<button type="button" class="btn ince" data-tani="${id}" ${S.tani === '…' ? 'disabled' : ''}>${ad}</button>`;
   return `<div style="margin-top:10px">${S.tani === '…' ? '<span class="durum"><span class="spin"></span>Soruluyor…</span>' : (mr ? d('meross/hub-tani', 'Meross hub tanısı') : '') + (dt ? d('digiturk/tani', 'Digiturk tanısı') : '')}
