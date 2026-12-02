@@ -810,6 +810,9 @@ async function evYenile(){
       return Object.assign(eski[c.id] || {}, { id: c.id, name: m ? m.ad : parca[parca.length - 1], where: m ? odaAdi(m.oda) : parca[0], on: !!c.acik });
     }).concat(state.home.filter(l => ui.pending[l.id]));
     state.homeStatus = {hub: true};
+    /* Tekne hub'ındaki Meross sensörleri (yangın, sintine, kapı): köprü bulut üzerinden okur, tekneye Bluetooth gerekmez */
+    state.tekneSensor = (j.cihazlar || []).filter(c => String(c.id).startsWith("merossh:") && /tekne/i.test(c.hub || ""));
+    tekneUyarilari();
   } catch {
     state.homeStatus = {hub: false};
   } finally { evYukleniyor = false; }
@@ -844,8 +847,14 @@ function renderStatus(){
   const acik = state.home.filter(l => l.on).length;
   document.getElementById("s-home").innerHTML =
     stat("iHost", h.ilk ? "Bağlanıyor" : h.hub ? "Bağlı" : "Ulaşılamıyor", h.hub ? state.home.length + " kanal" : "", {cls: h.ilk ? "" : h.hub ? "ok" : "bad", link:true});
-  document.getElementById("s-boat").innerHTML =
-    stat("Uzaktan izleme", "Henüz kurulmadı", "Ağ geçidi kartı bekleniyor", {cls: "muted", link:true});
+  const ts = state.tekneSensor || [];
+  const alarm = ts.filter(c => c.alarmTur !== "kapi" && c.alarm === true), kapi = ts.find(c => c.alarmTur === "kapi");
+  const kopuk = ts.filter(c => !c.cevrimici);
+  document.getElementById("s-boat").innerHTML = !ts.length
+    ? stat("Uzaktan izleme", "Henüz kurulmadı", "Ağ geçidi kartı bekleniyor", {cls: "muted", link:true})
+    : stat("Güvenlik", alarm.length ? alarm.map(c => c.ad).join(", ") : "Normal",
+        alarm.length ? "Alarm" : [ts.filter(c => c.alarmTur === "duman").length + " yangın", ts.some(c => c.alarmTur === "su") ? "sintine" : "", kapi ? "kapı " + (kapi.alarm ? "açık" : "kapalı") : "", kopuk.length ? kopuk.length + " çevrimdışı" : ""].filter(Boolean).join(" · "),
+        {cls: alarm.length ? "bad" : kopuk.length ? "muted" : "ok", link:true});
   document.getElementById("card-home").classList.toggle("stale", !h.hub && !h.ilk);
   document.getElementById("card-boat").classList.toggle("stale", false);
   renderMeta();
@@ -1485,6 +1494,24 @@ function uyarilariOku(){
     .map(u => ({id: String(u.id), kaynak: u.kaynak, mesaj: u.mesaj, seviye: SEVIYE[u.seviye] ? u.seviye : "bilgi", t: +u.t, bitti: u.bitti === true}))
     .filter(u => gorunur[u.kaynak === "ev" ? "home" : "boat"])
     .sort((a, b) => b.t - a.t);
+}
+/* Tekne sensörü alarmlarını ortak uyarı listesine yaz (tekne panelindeki kimliklerle aynı: tekrar etmez) */
+function tekneUyarilari(){
+  try {
+    const a = jsonOku(UYARI_ANAHTAR, []), liste = Array.isArray(a) ? a : [], now = Date.now(); let degisti = false;
+    for (const c of state.tekneSensor || []) {
+      const id = "mr-" + c.id.split(":").pop(), pil = "mr-pil-" + c.id.split(":").pop();
+      const kayitlar = [
+        [id, c.alarmTur !== "kapi" && c.alarm === true, c.ad + ": " + (c.alarmTur === "su" ? "sintinede su" : "duman algılandı"), "tehlike"],
+        [pil, typeof c.pil === "number" && c.pil <= 20, c.ad + ": pil zayıf (%" + c.pil + ")", "uyari"]];
+      for (const [kid, aktif, mesaj, seviye] of kayitlar) {
+        const o = liste.find(x => x && x.id === kid && x.kaynak === "tekne");
+        if (aktif && (!o || o.bitti)) { if (o) Object.assign(o, {mesaj, seviye, bitti:false, t:now}); else liste.push({id:kid, kaynak:"tekne", mesaj, seviye, t:now, bitti:false}); degisti = true; }
+        else if (!aktif && o && !o.bitti) { o.bitti = true; o.t = now; degisti = true; }
+      }
+    }
+    if (degisti) { localStorage.setItem(UYARI_ANAHTAR, JSON.stringify(liste.slice(-50))); uyariCiz(); }
+  } catch {}
 }
 function gorduOku(){ const g = jsonOku(GORDU_ANAHTAR, {}); return g && typeof g === "object" && !Array.isArray(g) ? g : {}; }
 function uyariAktif(){ const g = gorduOku(); return uyarilariOku().filter(u => !u.bitti && !g[u.id]); }

@@ -188,7 +188,8 @@ function bulCiz(){
   const v = S.veri || { cihazlar: [] };
   const ekli = new Set(Object.values(S.acc).map(a => a && a.extId).filter(Boolean));
   const yeni = [], var_ = [];
-  for (const c of v.cihazlar || []) (ekli.has(c.id) ? var_ : yeni).push(c);
+  for (const c of v.cihazlar || []) { if (/tekne/i.test(c.hub || '')) continue;   /* tekne hub'ı sensörleri tekne panelinde */
+    (ekli.has(c.id) ? var_ : yeni).push(c); }
   const satir = (c, tik) => {
     const s = sinif(c), dis = !c.cevrimici;
     const ic = `<span class="ik">${svg(s.ik)}</span><span class="met"><b>${esc(c.ad)}</b><small>${esc(kaynak(c))} · ${esc(s.ad)}${dis ? ' · çevrimdışı' : ''}</small></span>`
