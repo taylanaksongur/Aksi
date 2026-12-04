@@ -18,6 +18,8 @@ button[aria-pressed=true],.ana{background:var(--acc);border-color:var(--acc)}
 body.tam{overflow:hidden}
 body.tam #sahne{position:fixed;inset:0;z-index:50;background:#000;display:flex;align-items:center;justify-content:center;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 body.tam #ekran{width:min(100vw,calc(100dvh * var(--ar,1.7778)))!important;max-height:100dvh;border-radius:0;margin:0}
+/* dik telefonda görüntüyü 90° döndürüp ekranı doldur */
+@media (orientation:portrait){body.tam #ekran{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(90deg);width:min(100dvh,calc(100vw * var(--ar,1.7778)))!important;max-height:none;flex:none}}
 body.tam #sahne .satir{position:absolute;z-index:6;top:calc(env(safe-area-inset-top) + 8px);left:8px;right:8px;justify-content:center}
 body.tam #sahne .satir button{opacity:.85}
 .satir{display:flex;gap:8px;flex-wrap:wrap}
