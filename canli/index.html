@@ -29,6 +29,7 @@ form{display:grid;gap:8px;background:var(--p1);border:1px solid var(--line);bord
 input{min-height:44px;padding:0 12px;border-radius:11px;border:1px solid var(--line);background:var(--bg);color:inherit;font:16px inherit;width:100%}
 small{color:var(--muted)}
 </style>
+<script src="/Aksi/hesap.js"></script>
 <script src="/Tekne-panel/kamera-canvas.js" defer></script>
 <script src="/Tekne-panel/tanima.js" defer></script>
 </head><body><main>
@@ -39,7 +40,7 @@ small{color:var(--muted)}
 <form id="f"><input id="ad" placeholder="İsim" required maxlength="40" aria-label="İsim">
 <input id="url" type="url" placeholder="https://…/yayin.m3u8" required aria-label="Yayın adresi" autocapitalize="off" autocorrect="off">
 <button class="ana">Kaydet</button>
-<small>Sürüm 5 · https ile başlayan .m3u8 veya .mp4 adresi. Liste bu cihazda saklanır. Canvas açıkken ses yoktur.</small></form>
+<small>Sürüm 6 · https ile başlayan .m3u8 veya .mp4 adresi. Canvas açıkken ses yoktur.</small><small id="esit" role="status"></small></form>
 </main>
 <script>
 addEventListener('DOMContentLoaded',()=>{
@@ -47,6 +48,18 @@ const $=id=>document.getElementById(id);
 const oku=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
 const yaz=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 let liste=oku('aksi-yayinlar',[]),A=Object.assign({canvas:true,tani:true},oku('aksi-yayin-ayar',{})),secili=null,kc=null,hls=null,vid=null,iz=null,no=0;
+/* liste hesabın kişisel ayarında da durur: aynı kullanıcıyla her cihazda aynı */
+const H=()=>window.hesap&&hesap.oturumVar()?hesap:null;
+const esitYazi=t=>{$('esit').textContent=t};
+function kaydet(){yaz('aksi-yayinlar',liste);const h=H();if(!h)return esitYazi('Liste yalnız bu cihazda. Eşitlemek için Aksi\'de giriş yap.');
+  h.kisisel.ayarla({yayinlar:liste}).then(a=>esitYazi(a&&a.cevrimdisi?'Çevrimdışı: bağlanınca eşitlenecek.':'Liste hesabınla eşitlendi.')).catch(()=>esitYazi('Eşitlenemedi, sonra yeniden denenecek.'))}
+async function esitle(){const h=H();if(!h)return esitYazi('Liste yalnız bu cihazda. Eşitlemek için Aksi\'de giriş yap.');
+  try{const a=await h.kisisel.esitle(),uzak=a&&a.veri&&a.veri.yayinlar;if(a.cevrimdisi)return esitYazi('Çevrimdışı: bu cihazdaki liste gösteriliyor.');
+    if(!oku('aksi-yayin-esit',false)){const yeni=(uzak||[]).concat(liste.filter(y=>!(uzak||[]).some(u=>u.ad===y.ad)));liste=yeni;yaz('aksi-yayin-esit',true);if(yeni.length)kaydet()}
+    else if(Array.isArray(uzak)){liste=uzak;yaz('aksi-yayinlar',liste)}else if(liste.length)kaydet();
+    if(secili)secili=liste.find(y=>y.ad===secili.ad&&y.url===secili.url)||secili;
+    else{secili=liste.find(y=>y.ad===oku('aksi-yayin-son',''))||null;if(secili)oynat()}
+    ciz();esitYazi('Liste hesabınla eşitlendi.')}catch(e){esitYazi('Eşitlenemedi: '+(e.message||'bağlantı hatası'))}}
 const ekran=$('ekran'),mesaj=t=>{$('yazi').textContent=t;$('yazi').hidden=!t};
 function dur(){no++;if(kc){kc.dur();kc=null}if(hls){hls.destroy();hls=null}if(vid){vid.pause();vid.removeAttribute('src');vid.load();vid.remove();vid=null}iz=null;ekran.style.aspectRatio='';ekran.style.removeProperty('--ar')}
 function oran(w,h){if(w&&h){ekran.style.aspectRatio=w+'/'+h;ekran.style.setProperty('--ar',w/h);ekran.style.width='min(100%,'+(70*w/h)+'vh)'}}
@@ -71,10 +84,10 @@ function ciz(){const l=$('liste');l.textContent='';liste.forEach((y,i)=>{const l
   a.type=s.type='button';a.className='ac';a.textContent=y.ad;a.setAttribute('aria-pressed',!!secili&&secili.url===y.url&&secili.ad===y.ad);
   a.onclick=()=>{secili=y;yaz('aksi-yayin-son',y.ad);ciz();oynat();scrollTo({top:0,behavior:'smooth'})};
   s.className='sil';s.textContent='✕';s.setAttribute('aria-label',y.ad+' sil');
-  s.onclick=()=>{if(!confirm('"'+y.ad+'" silinsin mi?'))return;liste.splice(i,1);yaz('aksi-yayinlar',liste);if(secili===y){secili=null;dur();ekran.style.width='';mesaj('Bir yayın seç.');dugme()}ciz()};
+  s.onclick=()=>{if(!confirm('"'+y.ad+'" silinsin mi?'))return;liste.splice(i,1);kaydet();if(secili===y){secili=null;dur();ekran.style.width='';mesaj('Bir yayın seç.');dugme()}ciz()};
   li.append(a,s);l.append(li)})}
 $('f').onsubmit=e=>{e.preventDefault();const ad=$('ad').value.trim(),url=$('url').value.trim();if(!ad||!/^https:\/\//i.test(url)){mesaj('Adres https:// ile başlamalı.');return}
-  const y={ad,url},i=liste.findIndex(x=>x.ad===ad);if(i<0)liste.push(y);else liste[i]=y;yaz('aksi-yayinlar',liste);secili=y;yaz('aksi-yayin-son',ad);e.target.reset();ciz();oynat()};
+  const y={ad,url},i=liste.findIndex(x=>x.ad===ad);if(i<0)liste.push(y);else liste[i]=y;kaydet();secili=y;yaz('aksi-yayin-son',ad);e.target.reset();ciz();oynat()};
 const ayarYaz=()=>{yaz('aksi-yayin-ayar',A);dugme()};
 $('bCanvas').onclick=()=>{if(!window.KameraCanvas||!KameraCanvas.destek())return mesaj('Bu cihaz Canvas desteklemiyor.');A.canvas=!A.canvas;ayarYaz();oynat()};
 $('bTani').onclick=()=>{A.tani=!(A.tani&&A.canvas);const ac=A.tani&&!A.canvas;if(ac)A.canvas=true;iz=null;ayarYaz();if(ac)oynat()};
@@ -96,7 +109,7 @@ $('sahne').addEventListener('pointerup',e=>{if(e.pointerType==='mouse'||!e.targe
 $('sahne').addEventListener('dblclick',e=>{if(!e.target.closest('#ekran,body.tam #sahne')||e.target.closest('button,input,.kc-bar'))return;e.preventDefault();cift()});
 document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement)yerli=true;else if(yerli){yerli=false;tam(false)}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')tam(false)});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)dur();else if(secili)oynat()});
-secili=liste.find(y=>y.ad===oku('aksi-yayin-son',''))||null;ciz();dugme();if(secili)oynat();
+document.addEventListener('visibilitychange',()=>{if(document.hidden)dur();else{if(secili)oynat();esitle()}});
+secili=liste.find(y=>y.ad===oku('aksi-yayin-son',''))||null;ciz();dugme();if(secili)oynat();esitle();
 });
 </script></body></html>
