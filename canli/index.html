@@ -14,7 +14,12 @@ button[aria-pressed=true],.ana{background:var(--acc);border-color:var(--acc)}
 #ekran{position:relative;width:100%;aspect-ratio:16/9;max-height:70vh;margin:auto;background:#000;border-radius:14px;overflow:hidden}
 #ekran video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 #yazi{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:16px;color:var(--muted);pointer-events:none;z-index:2}
-#ekran:fullscreen{max-height:none;border-radius:0}
+#sahne{display:grid;gap:10px;min-width:0}
+body.tam{overflow:hidden}
+body.tam #sahne{position:fixed;inset:0;z-index:50;background:#000;display:flex;align-items:center;justify-content:center;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+body.tam #ekran{width:min(100vw,calc(100dvh * var(--ar,1.7778)))!important;max-height:100dvh;border-radius:0;margin:0}
+body.tam #sahne .satir{position:absolute;z-index:6;top:calc(env(safe-area-inset-top) + 8px);left:8px;right:8px;justify-content:center}
+body.tam #sahne .satir button{opacity:.85}
 .satir{display:flex;gap:8px;flex-wrap:wrap}
 #liste{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));list-style:none;padding:0}
 #liste li{display:flex;gap:4px}#liste .ac{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;justify-content:flex-start}#liste .sil{color:var(--bad);padding:0 12px}
@@ -26,8 +31,8 @@ small{color:var(--muted)}
 <script src="/Tekne-panel/tanima.js" defer></script>
 </head><body><main>
 <header><a class="geri" href="/Aksi/">‹ Aksi</a><h1>Canlı Yayın</h1></header>
-<div id="ekran"><div id="yazi">Aşağıdan bir yayın seç ya da yeni yayın ekle.</div></div>
-<div class="satir"><button type="button" id="bCanvas">Canvas</button><button type="button" id="bTani">Tanıma</button><button type="button" id="bSes">Ses aç</button><button type="button" id="bTam">Tam ekran</button></div>
+<div id="sahne"><div id="ekran"><div id="yazi">Aşağıdan bir yayın seç ya da yeni yayın ekle.</div></div>
+<div class="satir"><button type="button" id="bCanvas">Canvas</button><button type="button" id="bTani">Tanıma</button><button type="button" id="bSes">Ses aç</button><button type="button" id="bTam">Tam ekran</button></div></div>
 <ul id="liste" aria-label="Kayıtlı yayınlar"></ul>
 <form id="f"><input id="ad" placeholder="İsim" required maxlength="40" aria-label="İsim">
 <input id="url" type="url" placeholder="https://…/yayin.m3u8" required aria-label="Yayın adresi" autocapitalize="off" autocorrect="off">
@@ -41,8 +46,8 @@ const oku=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}ca
 const yaz=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 let liste=oku('aksi-yayinlar',[]),A=Object.assign({canvas:true,tani:true},oku('aksi-yayin-ayar',{})),secili=null,kc=null,hls=null,vid=null,iz=null,no=0;
 const ekran=$('ekran'),mesaj=t=>{$('yazi').textContent=t;$('yazi').hidden=!t};
-function dur(){no++;if(kc){kc.dur();kc=null}if(hls){hls.destroy();hls=null}if(vid){vid.pause();vid.removeAttribute('src');vid.load();vid.remove();vid=null}iz=null;ekran.style.aspectRatio=''}
-function oran(w,h){if(w&&h){ekran.style.aspectRatio=w+'/'+h;ekran.style.width='min(100%,'+(70*w/h)+'vh)'}}
+function dur(){no++;if(kc){kc.dur();kc=null}if(hls){hls.destroy();hls=null}if(vid){vid.pause();vid.removeAttribute('src');vid.load();vid.remove();vid=null}iz=null;ekran.style.aspectRatio='';ekran.style.removeProperty('--ar')}
+function oran(w,h){if(w&&h){ekran.style.aspectRatio=w+'/'+h;ekran.style.setProperty('--ar',w/h);ekran.style.width='min(100%,'+(70*w/h)+'vh)'}}
 function dugme(){const c=A.canvas&&!!(window.KameraCanvas&&KameraCanvas.destek());
   $('bCanvas').setAttribute('aria-pressed',c);$('bTani').setAttribute('aria-pressed',c&&A.tani);$('bSes').hidden=!vid;$('bSes').textContent=vid&&!vid.muted?'Sesi kapat':'Ses aç'}
 function oynat(){if(!secili)return;dur();const benim=no,url=secili.url;mesaj('Bağlanıyor…');
@@ -72,7 +77,13 @@ const ayarYaz=()=>{yaz('aksi-yayin-ayar',A);dugme()};
 $('bCanvas').onclick=()=>{if(!window.KameraCanvas||!KameraCanvas.destek())return mesaj('Bu cihaz Canvas desteklemiyor.');A.canvas=!A.canvas;ayarYaz();oynat()};
 $('bTani').onclick=()=>{A.tani=!(A.tani&&A.canvas);const ac=A.tani&&!A.canvas;if(ac)A.canvas=true;iz=null;ayarYaz();if(ac)oynat()};
 $('bSes').onclick=()=>{if(vid){vid.muted=!vid.muted;dugme()}};
-$('bTam').onclick=()=>{if(document.fullscreenElement)return document.exitFullscreen();if(ekran.requestFullscreen)ekran.requestFullscreen();else if(vid&&vid.webkitEnterFullscreen)vid.webkitEnterFullscreen()};
+/* tam ekran sayfanın içinde büyür (iPhone'da da çalışır); tarayıcı izin verirse gerçek tam ekrana da geçer */
+function tam(ac){document.body.classList.toggle('tam',ac);$('bTam').textContent=ac?'✕ Kapat':'Tam ekran';const d=document.documentElement;
+  try{if(ac&&d.requestFullscreen)d.requestFullscreen().catch(()=>{});else if(!ac&&document.fullscreenElement)document.exitFullscreen().catch(()=>{})}catch(e){}}
+$('bTam').onclick=()=>tam(!document.body.classList.contains('tam'));
+ekran.addEventListener('dblclick',()=>tam(!document.body.classList.contains('tam')));
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('tam'))tam(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')tam(false)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)dur();else if(secili)oynat()});
 secili=liste.find(y=>y.ad===oku('aksi-yayin-son',''))||null;ciz();dugme();if(secili)oynat();
 });
