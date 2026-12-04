@@ -34,12 +34,12 @@ small{color:var(--muted)}
 </head><body><main>
 <header><a class="geri" href="/Aksi/">‹ Aksi</a><h1>Canlı Yayın</h1></header>
 <div id="sahne"><div id="ekran"><div id="yazi">Aşağıdan bir yayın seç ya da yeni yayın ekle.</div></div>
-<div class="satir"><button type="button" id="bCanvas">Canvas</button><button type="button" id="bTani">Tanıma</button><button type="button" id="bSes">Ses aç</button><button type="button" id="bTam">Tam ekran</button></div></div>
+<div class="satir"><button type="button" id="bCanvas">Canvas</button><button type="button" id="bTani">Tanıma</button><button type="button" id="bGuclu">Güçlü</button><button type="button" id="bSes">Ses aç</button><button type="button" id="bTam">Tam ekran</button></div></div>
 <ul id="liste" aria-label="Kayıtlı yayınlar"></ul>
 <form id="f"><input id="ad" placeholder="İsim" required maxlength="40" aria-label="İsim">
 <input id="url" type="url" placeholder="https://…/yayin.m3u8" required aria-label="Yayın adresi" autocapitalize="off" autocorrect="off">
 <button class="ana">Kaydet</button>
-<small>Sürüm 4 · https ile başlayan .m3u8 veya .mp4 adresi. Liste bu cihazda saklanır. Canvas açıkken ses yoktur.</small></form>
+<small>Sürüm 5 · https ile başlayan .m3u8 veya .mp4 adresi. Liste bu cihazda saklanır. Canvas açıkken ses yoktur.</small></form>
 </main>
 <script>
 addEventListener('DOMContentLoaded',()=>{
@@ -51,11 +51,11 @@ const ekran=$('ekran'),mesaj=t=>{$('yazi').textContent=t;$('yazi').hidden=!t};
 function dur(){no++;if(kc){kc.dur();kc=null}if(hls){hls.destroy();hls=null}if(vid){vid.pause();vid.removeAttribute('src');vid.load();vid.remove();vid=null}iz=null;ekran.style.aspectRatio='';ekran.style.removeProperty('--ar')}
 function oran(w,h){if(w&&h){ekran.style.aspectRatio=w+'/'+h;ekran.style.setProperty('--ar',w/h);ekran.style.width='min(100%,'+(70*w/h)+'vh)'}}
 function dugme(){const c=A.canvas&&!!(window.KameraCanvas&&KameraCanvas.destek());
-  $('bCanvas').setAttribute('aria-pressed',c);$('bTani').setAttribute('aria-pressed',c&&A.tani);$('bSes').hidden=!vid;$('bSes').textContent=vid&&!vid.muted?'Sesi kapat':'Ses aç'}
+  $('bCanvas').setAttribute('aria-pressed',c);$('bTani').setAttribute('aria-pressed',c&&A.tani);$('bGuclu').hidden=!(c&&A.tani);$('bGuclu').setAttribute('aria-pressed',!!A.guclu);$('bSes').hidden=!vid;$('bSes').textContent=vid&&!vid.muted?'Sesi kapat':'Ses aç'}
 function oynat(){if(!secili)return;dur();const benim=no,url=secili.url;mesaj('Bağlanıyor…');
   if(A.canvas&&window.KameraCanvas&&KameraCanvas.destek()){
     kc=KameraCanvas.ac({url,kap:ekran,canli:!/\.(mp4|mov|webm)(\?|$)/i.test(url),
-      ciz:(g,W,H)=>{if(A.tani&&window.AksiTanima)(iz||(iz=AksiTanima.izle(()=>mesaj('Tanıma modeli yüklenemedi')))).ciz(g,W,H)},
+      ciz:(g,W,H)=>{if(A.tani&&window.AksiTanima)(iz||(iz=A.guclu?AksiTanima.izleGuclu(m=>{if(m.hata)mesaj('Güçlü model çalışmadı: '+m.hata)}):AksiTanima.izle(()=>mesaj('Tanıma modeli yüklenemedi')))).ciz(g,W,H)},
       durum:(t,b)=>{if(benim!==no)return;if(t==='oynuyor'){mesaj('');oran(b.w,b.h)}else if(t==='hata'){video(url,'Canvas açılamadı (sunucu izin vermiyor olabilir); normal görüntü, tanıma yok.')}}})}
   else video(url);
   dugme()}
@@ -78,6 +78,7 @@ $('f').onsubmit=e=>{e.preventDefault();const ad=$('ad').value.trim(),url=$('url'
 const ayarYaz=()=>{yaz('aksi-yayin-ayar',A);dugme()};
 $('bCanvas').onclick=()=>{if(!window.KameraCanvas||!KameraCanvas.destek())return mesaj('Bu cihaz Canvas desteklemiyor.');A.canvas=!A.canvas;ayarYaz();oynat()};
 $('bTani').onclick=()=>{A.tani=!(A.tani&&A.canvas);const ac=A.tani&&!A.canvas;if(ac)A.canvas=true;iz=null;ayarYaz();if(ac)oynat()};
+$('bGuclu').onclick=()=>{A.guclu=!A.guclu;iz=null;mesaj('');ayarYaz()};
 $('bSes').onclick=()=>{if(vid){vid.muted=!vid.muted;dugme()}};
 /* tam ekran sayfanın içinde büyür (iPhone'da da çalışır); tarayıcı izin verirse gerçek tam ekrana da geçer */
 let yerli=false;
