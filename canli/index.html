@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1430"><title>Canlı Yayın · Aksi</title>
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<style>
+:root{--bg:#0f1430;--p1:#181f45;--p2:#20295a;--line:#2c3670;--acc:#4a63ff;--muted:#8c94c9;--bad:#ff6b81}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+body{background:var(--bg);color:#e8ecff;font:15px/1.35 'IBM Plex Sans',system-ui,sans-serif;padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+main{max-width:900px;margin:auto;display:grid;gap:10px}
+header{display:flex;gap:10px;align-items:center}h1{font-size:18px}
+a.geri,button{min-height:44px;padding:0 14px;border-radius:11px;border:1px solid var(--line);background:var(--p2);color:inherit;font:600 14px inherit;font-family:inherit;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer}
+button[aria-pressed=true],.ana{background:var(--acc);border-color:var(--acc)}
+#ekran{position:relative;width:100%;aspect-ratio:16/9;max-height:70vh;margin:auto;background:#000;border-radius:14px;overflow:hidden}
+#ekran video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#yazi{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:16px;color:var(--muted);pointer-events:none;z-index:2}
+#ekran:fullscreen{max-height:none;border-radius:0}
+.satir{display:flex;gap:8px;flex-wrap:wrap}
+#liste{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));list-style:none;padding:0}
+#liste li{display:flex;gap:4px}#liste .ac{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;justify-content:flex-start}#liste .sil{color:var(--bad);padding:0 12px}
+form{display:grid;gap:8px;background:var(--p1);border:1px solid var(--line);border-radius:14px;padding:12px}
+input{min-height:44px;padding:0 12px;border-radius:11px;border:1px solid var(--line);background:var(--bg);color:inherit;font:16px inherit;width:100%}
+small{color:var(--muted)}
+</style>
+<script src="/Tekne-panel/kamera-canvas.js" defer></script>
+<script src="/Tekne-panel/tanima.js" defer></script>
+</head><body><main>
+<header><a class="geri" href="/Aksi/">‹ Aksi</a><h1>Canlı Yayın</h1></header>
+<div id="ekran"><div id="yazi">Aşağıdan bir yayın seç ya da yeni yayın ekle.</div></div>
+<div class="satir"><button type="button" id="bCanvas">Canvas</button><button type="button" id="bTani">Tanıma</button><button type="button" id="bSes">Ses aç</button><button type="button" id="bTam">Tam ekran</button></div>
+<ul id="liste" aria-label="Kayıtlı yayınlar"></ul>
+<form id="f"><input id="ad" placeholder="İsim" required maxlength="40" aria-label="İsim">
+<input id="url" type="url" placeholder="https://…/yayin.m3u8" required aria-label="Yayın adresi" autocapitalize="off" autocorrect="off">
+<button class="ana">Kaydet</button>
+<small>https ile başlayan .m3u8 veya .mp4 adresi. Liste bu cihazda saklanır. Canvas açıkken ses yoktur.</small></form>
+</main>
+<script>
+addEventListener('DOMContentLoaded',()=>{
+const $=id=>document.getElementById(id);
+const oku=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
+const yaz=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let liste=oku('aksi-yayinlar',[]),A=Object.assign({canvas:true,tani:true},oku('aksi-yayin-ayar',{})),secili=null,kc=null,hls=null,vid=null,iz=null,no=0;
+const ekran=$('ekran'),mesaj=t=>{$('yazi').textContent=t;$('yazi').hidden=!t};
+function dur(){no++;if(kc){kc.dur();kc=null}if(hls){hls.destroy();hls=null}if(vid){vid.pause();vid.removeAttribute('src');vid.load();vid.remove();vid=null}iz=null;ekran.style.aspectRatio=''}
+function oran(w,h){if(w&&h){ekran.style.aspectRatio=w+'/'+h;ekran.style.width='min(100%,'+(70*w/h)+'vh)'}}
+function dugme(){const c=A.canvas&&!!(window.KameraCanvas&&KameraCanvas.destek());
+  $('bCanvas').setAttribute('aria-pressed',c);$('bTani').setAttribute('aria-pressed',c&&A.tani);$('bSes').hidden=!vid;$('bSes').textContent=vid&&!vid.muted?'Sesi kapat':'Ses aç'}
+function oynat(){if(!secili)return;dur();const benim=no,url=secili.url;mesaj('Bağlanıyor…');
+  if(A.canvas&&window.KameraCanvas&&KameraCanvas.destek()){
+    kc=KameraCanvas.ac({url,kap:ekran,canli:!/\.(mp4|mov|webm)(\?|$)/i.test(url),
+      ciz:(g,W,H)=>{if(A.tani&&window.AksiTanima)(iz||(iz=AksiTanima.izle(()=>mesaj('Tanıma modeli yüklenemedi')))).ciz(g,W,H)},
+      durum:(t,b)=>{if(benim!==no)return;if(t==='oynuyor'){mesaj('');oran(b.w,b.h)}else if(t==='hata'){video(url,'Canvas açılamadı (sunucu izin vermiyor olabilir); normal görüntü, tanıma yok.')}}})}
+  else video(url);
+  dugme()}
+async function video(url,not){dur();const benim=no;vid=document.createElement('video');Object.assign(vid,{muted:true,autoplay:true,playsInline:true,controls:true});ekran.prepend(vid);dugme();
+  const hata=()=>{if(benim===no)mesaj('Yayın açılamadı. Adresi kontrol et.')};
+  vid.onerror=hata;vid.onplaying=()=>{if(benim!==no)return;oran(vid.videoWidth,vid.videoHeight);mesaj('');if(not){mesaj(not);setTimeout(()=>{if(benim===no)mesaj('')},5000)}};
+  if(/\.m3u8(\?|$)/i.test(url)&&!vid.canPlayType('application/vnd.apple.mpegurl')){
+    try{if(!window.Hls)await new Promise((ok,no_)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';s.onload=ok;s.onerror=no_;document.head.appendChild(s)})}catch(e){return hata()}
+    if(benim!==no)return;hls=new Hls();hls.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal)hata()});hls.loadSource(url);hls.attachMedia(vid)}
+  else vid.src=url;
+  vid.play().catch(()=>{})}
+function ciz(){const l=$('liste');l.textContent='';liste.forEach((y,i)=>{const li=document.createElement('li'),a=document.createElement('button'),s=document.createElement('button');
+  a.type=s.type='button';a.className='ac';a.textContent=y.ad;a.setAttribute('aria-pressed',!!secili&&secili.url===y.url&&secili.ad===y.ad);
+  a.onclick=()=>{secili=y;yaz('aksi-yayin-son',y.ad);ciz();oynat();scrollTo({top:0,behavior:'smooth'})};
+  s.className='sil';s.textContent='✕';s.setAttribute('aria-label',y.ad+' sil');
+  s.onclick=()=>{if(!confirm('"'+y.ad+'" silinsin mi?'))return;liste.splice(i,1);yaz('aksi-yayinlar',liste);if(secili===y){secili=null;dur();ekran.style.width='';mesaj('Bir yayın seç.');dugme()}ciz()};
+  li.append(a,s);l.append(li)})}
+$('f').onsubmit=e=>{e.preventDefault();const ad=$('ad').value.trim(),url=$('url').value.trim();if(!ad||!/^https:\/\//i.test(url)){mesaj('Adres https:// ile başlamalı.');return}
+  const y={ad,url},i=liste.findIndex(x=>x.ad===ad);if(i<0)liste.push(y);else liste[i]=y;yaz('aksi-yayinlar',liste);secili=y;yaz('aksi-yayin-son',ad);e.target.reset();ciz();oynat()};
+const ayarYaz=()=>{yaz('aksi-yayin-ayar',A);dugme()};
+$('bCanvas').onclick=()=>{if(!window.KameraCanvas||!KameraCanvas.destek())return mesaj('Bu cihaz Canvas desteklemiyor.');A.canvas=!A.canvas;ayarYaz();oynat()};
+$('bTani').onclick=()=>{A.tani=!(A.tani&&A.canvas);const ac=A.tani&&!A.canvas;if(ac)A.canvas=true;iz=null;ayarYaz();if(ac)oynat()};
+$('bSes').onclick=()=>{if(vid){vid.muted=!vid.muted;dugme()}};
+$('bTam').onclick=()=>{if(document.fullscreenElement)return document.exitFullscreen();if(ekran.requestFullscreen)ekran.requestFullscreen();else if(vid&&vid.webkitEnterFullscreen)vid.webkitEnterFullscreen()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)dur();else if(secili)oynat()});
+secili=liste.find(y=>y.ad===oku('aksi-yayin-son',''))||null;ciz();dugme();if(secili)oynat();
+});
+</script></body></html>
