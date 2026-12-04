@@ -39,7 +39,7 @@ small{color:var(--muted)}
 <form id="f"><input id="ad" placeholder="İsim" required maxlength="40" aria-label="İsim">
 <input id="url" type="url" placeholder="https://…/yayin.m3u8" required aria-label="Yayın adresi" autocapitalize="off" autocorrect="off">
 <button class="ana">Kaydet</button>
-<small>https ile başlayan .m3u8 veya .mp4 adresi. Liste bu cihazda saklanır. Canvas açıkken ses yoktur.</small></form>
+<small>Sürüm 4 · https ile başlayan .m3u8 veya .mp4 adresi. Liste bu cihazda saklanır. Canvas açıkken ses yoktur.</small></form>
 </main>
 <script>
 addEventListener('DOMContentLoaded',()=>{
@@ -80,8 +80,12 @@ $('bCanvas').onclick=()=>{if(!window.KameraCanvas||!KameraCanvas.destek())return
 $('bTani').onclick=()=>{A.tani=!(A.tani&&A.canvas);const ac=A.tani&&!A.canvas;if(ac)A.canvas=true;iz=null;ayarYaz();if(ac)oynat()};
 $('bSes').onclick=()=>{if(vid){vid.muted=!vid.muted;dugme()}};
 /* tam ekran sayfanın içinde büyür (iPhone'da da çalışır); tarayıcı izin verirse gerçek tam ekrana da geçer */
+let yerli=false;
 function tam(ac){document.body.classList.toggle('tam',ac);$('bTam').textContent=ac?'✕ Kapat':'Tam ekran';const d=document.documentElement;
-  try{if(ac&&d.requestFullscreen)d.requestFullscreen().catch(()=>{});else if(!ac&&document.fullscreenElement)document.exitFullscreen().catch(()=>{})}catch(e){}}
+  /* ana ekrana eklenmiş uygulamada tarayıcı tam ekranı kullanılmaz: açılır açılmaz kapanıp görünümü bozabiliyor */
+  const uygulama=navigator.standalone===true||matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches&&!document.fullscreenElement;
+  if(ac)yerli=false;
+  try{if(ac&&!uygulama&&d.requestFullscreen)d.requestFullscreen().catch(()=>{});else if(!ac&&document.fullscreenElement)document.exitFullscreen().catch(()=>{})}catch(e){}}
 $('bTam').onclick=()=>tam(!document.body.classList.contains('tam'));
 /* çift dokunuş (iPhone) / çift tıklama */
 let sonTik=0,tx=0,ty=0,gecis=0;
@@ -89,7 +93,7 @@ const cift=()=>{const n=Date.now();if(n-gecis<600)return;gecis=n;tam(!document.b
 $('sahne').addEventListener('pointerup',e=>{if(e.pointerType==='mouse'||!e.target.closest('#ekran,body.tam #sahne')||e.target.closest('button,input,.kc-bar'))return;const n=Date.now();
   if(n-sonTik<380&&Math.hypot(e.clientX-tx,e.clientY-ty)<40){sonTik=0;cift()}else{sonTik=n;tx=e.clientX;ty=e.clientY}});
 $('sahne').addEventListener('dblclick',e=>{if(!e.target.closest('#ekran,body.tam #sahne')||e.target.closest('button,input,.kc-bar'))return;e.preventDefault();cift()});
-document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('tam'))tam(false)});
+document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement)yerli=true;else if(yerli){yerli=false;tam(false)}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')tam(false)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)dur();else if(secili)oynat()});
 secili=liste.find(y=>y.ad===oku('aksi-yayin-son',''))||null;ciz();dugme();if(secili)oynat();
