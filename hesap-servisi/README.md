@@ -49,3 +49,17 @@ Tüm istekler ve yanıtlar JSON biçimindedir. Oturum gereken isteklerde `Author
 2. **İlk yüklemeyi yap.** Bu klasör `main` dalına gönderilince `.github/workflows/hesap-servisi.yml` servisi kendiliğinden yükler. Sırları sonradan eklediysen **Actions → "Hesap servisini Cloudflare'e yükle" → Run workflow** ile elle başlat.
 3. **Adresi bul.** Yükleme günlüğünün sonunda adres yazar: `https://aksi-hesap.<alt-alan>.workers.dev`. Tarayıcıda `…/durum` açıldığında `{"kurulu":false}` görünmelidir.
 4. **İlk yöneticiyi oluştur.** Bunu Aksi giriş ekranının kurulum adımından yap. Kurulum yalnızca bir kez yapılabilir, bu yüzden yükledikten sonra geciktirme: ilk kurulumu yapan kişi yönetici olur.
+
+## Çok evli yapı (Aralık 2026)
+
+- Her ev ayrı Durable Object. Taylan'ın evi `aksi` örneğidir; verisi yerinde kalır, öneksiz belirteçler ona gider.
+- Yeni evin belirteci `<evkodu>.<rastgele>` biçimindedir; istek bu önekle doğru eve yönlenir.
+- Kullanıcı adları tüm evlerde tektir (`~dizin` örneği), girişte ev kodu gerekmez.
+- `POST /gruplar` (ana ev yöneticisi): 7 gün geçerli, tek kullanımlık davet `{kod}`. Sihirbaz linki `kurulum.html#davet=<kod>`.
+- `POST /kurulum {grup, davet, ad, kullanici, sifre}`: yeni evin ilk yöneticisi.
+- `POST /kopru-izni {ad}`: köprü için 24 saatlik eşleme kodu; köprü `AKSI_KOD` ortam değişkeniyle kaydolur.
+- `GET /ben?grup=<kod>`: ev kodunu belirtmeyen denetleyici yalnız ana evi kabul eder.
+- `ortak/plan`: sihirbazla kurulan evin katları, odaları, cihaz yerleri, kameraları ve teknesi (ev yetkisi gerekir).
+- `PUT/GET/DELETE /gizli/imou` (yönetici): Imou appId/appSecret; okurken secret dönmez.
+- `GET /ic/kamera?grup=` yalnız `X-Ic: IC_ANAHTAR` ile (kamera servisi için).
+- Test: `node test.mjs worker.js` (miniflare; 34 yalıtım testi).

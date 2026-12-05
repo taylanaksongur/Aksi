@@ -21,10 +21,26 @@
    Hata: HesapHatasi {durum, message, bekle (429'da saniye), ag (sunucuya ulaşılamadı)}. */
 (function () {
   'use strict';
-  const SUNUCU = 'https://aksi-hesap.aksongur.workers.dev'; // hesap servisinin tek adresi
+  /* Deneme için başka hesap servisi: ?sunucu=<adres> bu cihazda hatırlanır, ?sunucu=canli siler.
+     Güvenlik: yalnız Taylan'ın Cloudflare Worker adresleri ve bu bilgisayardaki deneme sunucusu kabul edilir;
+     yoksa sahte bir link şifreleri başka sunucuya yollatabilirdi. Deneme oturumu ayrı anahtarda durur. */
+  const IZINLI_SUNUCU = /^(https:\/\/[a-z0-9-]+\.aksongur\.workers\.dev|http:\/\/(127\.0\.0\.1|localhost)(:\d{2,5})?)$/;
+  const OZEL = (function () {
+    try {
+      const q = new URLSearchParams(location.search).get('sunucu');
+      if (q === 'canli') localStorage.removeItem('aksi-sunucu');
+      else if (q && IZINLI_SUNUCU.test(q)) localStorage.setItem('aksi-sunucu', q);
+      const k = localStorage.getItem('aksi-sunucu') || '';
+      return IZINLI_SUNUCU.test(k) && k !== 'https://aksi-hesap.aksongur.workers.dev' ? k : '';
+    } catch { return ''; }
+  })();
+  const SUNUCU = OZEL || 'https://aksi-hesap.aksongur.workers.dev';
   const AKSI = '/Aksi/';
-  const ANAHTAR_OTURUM = 'aksi-oturum';
-  const ANAHTAR_ONBELLEK = 'aksi-hesap';
+  const ANAHTAR_OTURUM = OZEL ? 'aksi-test-oturum' : 'aksi-oturum';
+  const ANAHTAR_ONBELLEK = OZEL ? 'aksi-test-hesap' : 'aksi-hesap';
+  const ANA_EV = 'aksi';
+  // Belirteçteki önek evi gösterir ("<evkodu>.…"); öneksiz belirteç ana evdir.
+  const grup = () => { const t = ls.al(ANAHTAR_OTURUM) || ''; return /^[0-9a-f]{8}\./.test(t) ? t.slice(0, 8) : ANA_EV; };
   const ZAMAN_ASIMI = 10000;
   const ALANLAR = ['ev', 'tekne'];
 
@@ -154,6 +170,9 @@
   const hesap = {
     SUNUCU,
     HesapHatasi,
+    grup,                                   // 'aksi' = ana ev; diğerleri sihirbazla kurulan evler
+    anaEv: () => grup() === ANA_EV,
+    oturumAnahtari: ANAHTAR_OTURUM,
     oturumVar: () => !!token(),
     kullanici: () => onbellek().kullanici || null,
     alanVar(alan) {
@@ -183,7 +202,7 @@
     async ben() {
       if (!token()) throw new HesapHatasi(401, 'Giriş gerekli');
       try {
-        const { kullanici } = await istek('GET', '/ben');
+        const { kullanici } = await istek('GET', '/ben' + (grup() === ANA_EV ? '' : '?grup=' + grup()));
         onbellegeYaz({ kullanici });
         return { kullanici, cevrimdisi: false };
       } catch (e) {

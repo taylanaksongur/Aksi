@@ -528,6 +528,9 @@ h1.marka{display:flex;align-items:center;gap:8px}
         <div class="hk-kim"><b id="hk-tam"></b><span id="hk-rol"></span><span class="esit" id="hk-esit">Ayarlar eşitleniyor…</span><span class="surum">Sürüm 1.1</span></div>
         <button type="button" role="menuitem" id="hk-kul" hidden>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c1.8.7 3 2.4 3.5 5.2"/></svg>Kullanıcılar</button>
+        <a role="menuitem" id="hk-kurulum" href="kurulum.html" hidden>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M15 4v-1M19 7h2"/></svg>
+          <span id="hk-kurulum-yazi">Ev kurulumu</span></a>
         <a role="menuitem" id="hk-cihaz" href="cihaz-ekle.html" hidden>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>Cihaz ekle</a>
         <button type="button" role="menuitem" id="hk-gorunum">
@@ -543,7 +546,7 @@ h1.marka{display:flex;align-items:center;gap:8px}
   <main class="grid" id="ana">
     <!-- EV -->
     <section class="card home" id="card-home" aria-labelledby="h-home">
-      <a class="open" href="https://taylanaksongur.github.io/akilli-ev/" aria-label="Ev panelini aç">
+      <a class="open" id="ev-link" href="https://taylanaksongur.github.io/akilli-ev/" aria-label="Ev panelini aç">
         <div class="icon">
           <svg viewBox="0 0 200 170" role="img" aria-label="Üç katlı ev">
             <path d="M20 70 L100 12 L180 70" fill="none" stroke="var(--accent)" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
@@ -789,6 +792,17 @@ async function kopru(yol, govde){
 let evAdlari = {}, evAdZamani = 0;
 async function evAdlariniAl(){
   if (Date.now() - evAdZamani < 5 * 60e3) return;
+  if (window.hesap && hesap.oturumVar() && !hesap.anaEv()) {   /* sihirbazla kurulan ev: adlar ve odalar plandan */
+    try {
+      const p = (await hesap.ortak.oku("plan")).veri || {}; evAdlari = {};
+      for (const [id, y] of Object.entries(p.cihazlar || {})) {
+        const kat = (p.katlar || [])[y.kat] || {}, oda = (kat.odalar || []).find(o => y.x >= o.x && y.x <= o.x + o.w && y.y >= o.y && y.y <= o.y + o.h);
+        evAdlari[id] = { ad: y.ad, oda: oda ? oda.ad : kat.ad };
+      }
+      evAdZamani = Date.now();
+    } catch {}
+    return;
+  }
   try {
     const o = await hesap.ortak.oku("ev");
     const k = o && o.veri && o.veri.ayarlar && o.veri.ayarlar["aksongur-aksesuarlar"];
@@ -1181,6 +1195,14 @@ function uygulamayiAc(k, onbellekten){
   gorunur = {home: al.includes("ev"), boat: al.includes("tekne")};
   $("card-home").hidden = !gorunur.home;
   $("card-boat").hidden = !gorunur.boat;
+  if (window.hesap && !hesap.anaEv()) {   /* sihirbazla kurulan ev: genel panel, plan yoksa kurulum; teknesi yoksa tekne kartı gizli */
+    $("ev-link").href = "ev-plan.html";
+    hesap.ortak.oku("plan").then(o => {
+      const p = o && o.veri;
+      if (!p || !p.kurulumBitti) $("ev-link").href = yon ? "kurulum.html" : "ev-plan.html";
+      if (!(p && p.tekne && p.tekne.ad)) { gorunur.boat = false; $("card-boat").hidden = true; $("ana").classList.toggle("tek", gorunur.home !== gorunur.boat); }
+    }).catch(() => {});
+  }
   evYenile();
   $("bos-alan").hidden = gorunur.home || gorunur.boat;
   $("ana").classList.toggle("tek", gorunur.home !== gorunur.boat);
@@ -1191,6 +1213,10 @@ function uygulamayiAc(k, onbellekten){
   $("hk-tam").textContent = k.ad;
   $("hk-rol").textContent = `@${k.kullanici} · ${ROL_AD[k.rol] || k.rol}`;
   $("hk-kul").hidden = !yon; $("hk-cihaz").hidden = !yon;
+  /* Yönetici: ana evde "Yeni ev daveti", sihirbazla kurulan evde "Ev kurulumu" (ayarları sonradan değiştirmek için) */
+  $("hk-kurulum").hidden = !yon;
+  $("hk-kurulum-yazi").textContent = window.hesap && hesap.anaEv() ? "Yeni ev daveti" : "Ev kurulumu";
+  if (window.hesap && !hesap.anaEv()) $("hk-cihaz").hidden = true;
   if (!yon && !$("v-kul").hidden) anaEkranaDon();
   const kv = hesap.kisisel.onbellek().veri;
   sonPanel = kv && kv.sonPanel || null;

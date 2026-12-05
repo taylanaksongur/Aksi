@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1430">
+<title>Aksi · Ev</title>
+<link rel="stylesheet" href="ev-ortak.css">
+<style>
+#uc{width:100%;aspect-ratio:3/2;border-radius:14px;background:#0b1028;touch-action:none;display:block}
+.kumanda{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);border-radius:20px 20px 0 0;padding:16px 16px max(16px,env(safe-area-inset-bottom));z-index:9;max-width:760px;margin:0 auto}
+.kumanda .izgara{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.kumanda .izgara button{justify-content:center}
+</style>
+</head>
+<body>
+<main>
+  <div class="sira" style="justify-content:space-between;margin:0"><h1>Ev</h1>
+    <div class="sira" style="margin:0"><button class="ikincil" id="mod">3B</button><button class="ikincil" id="kam" aria-label="Kameralar">📷</button><a class="btn ikincil" id="ayar" href="kurulum.html" aria-label="Ayarlar">⚙︎</a></div></div>
+  <div class="sekmeler" id="katlar"></div>
+  <div id="gorunum"></div>
+  <p class="not" id="durum"></p>
+  <p class="hata" id="hata"></p>
+</main>
+<div class="kumanda" id="kumanda" hidden></div>
+<script src="hesap.js"></script>
+<script src="ev-ortak.js"></script>
+<script>
+'use strict';
+const E = aksiEv, $ = s => document.querySelector(s);
+const MODLAR = ['plan', '3b', 'liste'], MOD_AD = { plan: 'Plan', '3b': '3B', liste: 'Liste' };
+let plan = null, cihazlar = [], katNo = 0, mod = 'plan', kameraModu = false, ben = null;
+if (!E.oturumVar()) location.replace('kurulum.html');
+addEventListener('aksi-cikis', () => location.replace('kurulum.html'));
+try { mod = MODLAR.includes(localStorage.getItem('aksi-ev-mod')) ? localStorage.getItem('aksi-ev-mod') : 'plan'; } catch { }
+
+const cihazAl = id => cihazlar.find(c => c.id === id) || { id, ad: (plan.cihazlar[id] || {}).ad, tur: '', cevrimici: false };
+function durumYazi(c) {
+  if (c.cevrimici === false) return 'Bağlantı yok';
+  if (c.sicaklik != null) return c.sicaklik + ' °C' + (c.nem != null ? ' · %' + c.nem : '');
+  if (c.hareket !== null && c.hareket !== undefined && typeof c.acik !== 'boolean')
+    return c.hareket ? 'Hareket var' : c.sonHareket ? 'Son: ' + new Date(c.sonHareket).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : 'Hareket yok';
+  return c.acik ? 'Açık' : c.acik === false ? 'Kapalı' : '';
+}
+
+function ciz() {
+  if (kameraModu) return;
+  const kat = plan.katlar[katNo];
+  $('#katlar').innerHTML = plan.katlar.length > 1 ? plan.katlar.map((k, i) => `<button class="${i === katNo ? 'secili' : ''}" data-kat="${i}">${E.esc(k.ad)}</button>`).join('') : '';
+  $('#mod').textContent = MOD_AD[MODLAR[(MODLAR.indexOf(mod) + 1) % 3]];   // düğme bir sonraki görünümü gösterir
+  if (mod === 'plan') { uc.durdur(); $('#gorunum').innerHTML = E.planSvg(kat, { katNo, yerler: plan.cihazlar, cihazlar }); return; }
+  if (mod === '3b') { uc.ciz(kat); return; }
+  uc.durdur();
+  const gruplar = new Map(kat.odalar.map(o => [o, []])), diger = [];
+  for (const [id, y] of Object.entries(plan.cihazlar)) {
+    if (y.kat !== katNo) continue;
+    const o = E.odaBul(kat, y.x, y.y); (o ? gruplar.get(o) : diger).push(cihazAl(id));
+  }
+  const karo = c => `<button class="karo${c.acik ? ' acik' : ''}" data-cihaz="${E.esc(c.id)}" ${c.cevrimici === false ? 'style="opacity:.5"' : ''}><span>${E.simge(c)}</span><span>${E.esc(c.ad)}<br><small>${durumYazi(c)}</small></span></button>`;
+  $('#gorunum').innerHTML = [...gruplar].concat(diger.length ? [[{ ad: 'Diğer' }, diger]] : []).filter(([, l]) => l.length)
+    .map(([o, l]) => `<div class="kart"><h2>${E.esc(o.ad)}</h2><div class="liste">${l.map(karo).join('')}</div></div>`).join('') || '<p class="not">Bu katta cihaz yok.</p>';
+}
+
+/* ---------- 3B: plandan otomatik ev (duvarlar, döşeme, cihaz küreleri; ışığı açık odada lamba yanar) ---------- */
+const uc = (() => {
+  let THREE = null, yuk = null, r = null, sahne = null, kam = null, kok = null, kure = [], aci = { y: .7, x: .9 }, uzak = 1, merkez = null, cerceve = 0, boyut = 20;
+  const yukle = () => yuk = yuk || new Promise((ok, red) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'; s.onload = () => { THREE = window.THREE; ok(); }; s.onerror = () => red(new Error('3B kütüphanesi yüklenemedi')); document.head.appendChild(s); });
+  function kur() {
+    const tuval = document.createElement('canvas'); tuval.id = 'uc';
+    r = new THREE.WebGLRenderer({ canvas: tuval, antialias: true }); r.setPixelRatio(Math.min(devicePixelRatio, 2));
+    sahne = new THREE.Scene(); sahne.background = new THREE.Color(0x0b1028);
+    kam = new THREE.PerspectiveCamera(40, 1.5, .1, 500);
+    sahne.add(new THREE.HemisphereLight(0xc9d2ff, 0x1a2150, .55));
+    const g = new THREE.DirectionalLight(0xffffff, .55); g.position.set(10, 25, 12); sahne.add(g);
+    // sürükle: döndür; iki parmak / tekerlek: yakınlaş; dokun: cihaz
+    let p = new Map(), ilk = null, d0 = 0;
+    tuval.addEventListener('pointerdown', e => { tuval.setPointerCapture(e.pointerId); p.set(e.pointerId, [e.clientX, e.clientY]); ilk = { x: e.clientX, y: e.clientY, t: Date.now() }; if (p.size === 2) { const [a, b] = [...p.values()]; d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+    tuval.addEventListener('pointermove', e => {
+      if (!p.has(e.pointerId)) return; const once = p.get(e.pointerId); p.set(e.pointerId, [e.clientX, e.clientY]);
+      if (p.size === 2) { const [a, b] = [...p.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (d0) uzak = Math.max(.35, Math.min(2.5, uzak * d0 / d)); d0 = d; }
+      else { aci.y -= (e.clientX - once[0]) * .008; aci.x = Math.max(.25, Math.min(1.45, aci.x + (e.clientY - once[1]) * .006)); }
+      ciz();
+    });
+    tuval.addEventListener('pointerup', e => {
+      p.delete(e.pointerId); if (p.size < 2) d0 = 0;
+      if (ilk && Math.hypot(e.clientX - ilk.x, e.clientY - ilk.y) < 8 && Date.now() - ilk.t < 400) {
+        const b = tuval.getBoundingClientRect(), ray = new THREE.Raycaster();
+        ray.setFromCamera({ x: (e.clientX - b.left) / b.width * 2 - 1, y: -(e.clientY - b.top) / b.height * 2 + 1 }, kam);
+        const h = ray.intersectObjects(kure)[0]; if (h) cihazaDokun(h.object.userData.id);
+      }
+      ilk = null;
+    });
+    tuval.addEventListener('wheel', e => { e.preventDefault(); uzak = Math.max(.35, Math.min(2.5, uzak * (e.deltaY > 0 ? 1.1 : .9))); ciz(); }, { passive: false });
+  }
+  function ciz() {
+    if (!r || !merkez) return;
+    const d = boyut * 1.25 * uzak;
+    // küresel koordinat: aci.x dikeyden açı, aci.y yatay dönüş
+    kam.position.set(merkez.x + d * Math.sin(aci.x) * Math.sin(aci.y), d * Math.cos(aci.x), merkez.z + d * Math.sin(aci.x) * Math.cos(aci.y));
+    kam.lookAt(merkez); r.render(sahne, kam);
+  }
+  function boyutla() { const c = r.domElement, w = c.clientWidth, h = c.clientHeight; if (!w) return; r.setSize(w, h, false); kam.aspect = w / h; kam.updateProjectionMatrix(); ciz(); }
+  async function sahneyiKur(kat) {
+    try { await yukle(); } catch (e) { $('#gorunum').innerHTML = `<p class="hata">${E.esc(e.message)}</p>`; return; }
+    if (!r) { kur(); addEventListener('resize', () => r && boyutla()); }
+    if (!$('#uc')) { $('#gorunum').innerHTML = ''; $('#gorunum').appendChild(r.domElement); }
+    if (kok) {   // 5 sn'de bir yeniden kurulur: eski geometri ve dokular GPU'dan bırakılır
+      sahne.remove(kok);
+      kok.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
+    }
+    kok = new THREE.Group(); kure = []; sahne.add(kok);
+    const od = kat.odalar || [];
+    if (!od.length) { $('#gorunum').innerHTML = '<p class="not">Bu katta oda yok.</p>'; return; }
+    const x0 = Math.min(...od.map(o => o.x)), z0 = Math.min(...od.map(o => o.y)), x1 = Math.max(...od.map(o => o.x + o.w)), z1 = Math.max(...od.map(o => o.y + o.h));
+    merkez = new THREE.Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2); boyut = Math.max(x1 - x0, z1 - z0);
+    const zemin = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 + 4, z1 - z0 + 4), new THREE.MeshLambertMaterial({ color: 0x18213f }));
+    zemin.rotation.x = -Math.PI / 2; zemin.position.set(merkez.x, -.02, merkez.z); kok.add(zemin);
+    const H = 1.1, K = .08;
+    const duvarMat = new THREE.MeshLambertMaterial({ color: 0xdfe3f5 });
+    for (const o of od) {
+      const yanik = Object.entries(plan.cihazlar).some(([id, y]) => { const c = cihazAl(id); return y.kat === katNo && c.acik && /light/i.test(c.tur) && E.odaBul(kat, y.x, y.y) === o; });
+      const dos = new THREE.Mesh(new THREE.BoxGeometry(o.w, .05, o.h), new THREE.MeshLambertMaterial({ color: yanik ? 0x8a6a35 : 0x2d3766, emissive: yanik ? 0x3a2a08 : 0 }));
+      dos.position.set(o.x + o.w / 2, 0, o.y + o.h / 2); kok.add(dos);
+      [[o.w, K, o.x + o.w / 2, o.y], [o.w, K, o.x + o.w / 2, o.y + o.h], [K, o.h, o.x, o.y + o.h / 2], [K, o.h, o.x + o.w, o.y + o.h / 2]].forEach(([w, d, x, z]) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, H, d), duvarMat); m.position.set(x, H / 2, z); kok.add(m);
+      });
+      if (yanik) { const l = new THREE.PointLight(0xffc46b, 1.1, Math.max(o.w, o.h) * 1.4); l.position.set(o.x + o.w / 2, H * .9, o.y + o.h / 2); kok.add(l); }
+      const ad = etiket(o.ad); ad.position.set(o.x + o.w / 2, .06, o.y + o.h / 2); kok.add(ad);
+    }
+    for (const [id, y] of Object.entries(plan.cihazlar)) {
+      if (y.kat !== katNo) continue;
+      const c = cihazAl(id), acik = !!c.acik;
+      const m = new THREE.Mesh(new THREE.SphereGeometry(.42, 20, 14), new THREE.MeshLambertMaterial({ color: acik ? 0xffbf5e : 0x4a5590, emissive: acik ? 0xb07a20 : 0x101530 }));
+      m.position.set(y.x, H + .45, y.y); m.userData.id = id; kok.add(m); kure.push(m);
+      const cubuk = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, H + .1, 6), new THREE.MeshBasicMaterial({ color: 0x5a68c0 })); cubuk.position.set(y.x, (H + .1) / 2, y.y); kok.add(cubuk);
+    }
+    boyutla();
+  }
+  function etiket(yazi) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
+    g.fillStyle = '#c9cdf5'; g.font = '600 30px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(yazi, 128, 32);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; return m;
+  }
+  return { ciz: kat => sahneyiKur(kat), durdur: () => { } };
+})();
+
+/* ---------- Dokunma: ışık/priz aç-kapa, TV kumanda ---------- */
+async function komut(c, govde) {
+  try { await E.istek('POST', '/kopru/ihost/cihaz/' + encodeURIComponent(c.id), govde); $('#hata').textContent = ''; return true; }
+  catch (err) { $('#hata').textContent = err.message; return false; }
+}
+async function cihazaDokun(id) {
+  const c = cihazlar.find(c => c.id === id); if (!c) return;
+  if (/^(lg|dt):/.test(c.id)) return kumandaAc(c);
+  if (typeof c.acik !== 'boolean') return;
+  const yeni = !c.acik; c.acik = yeni; ciz();   // anında göster, olmazsa geri al
+  if (!(await komut(c, { acik: yeni }))) { c.acik = !yeni; ciz(); }
+}
+function kumandaAc(c) {
+  const dt = c.id.startsWith('dt:'), k = $('#kumanda');
+  const tus = (et, g) => `<button class="ikincil" data-g='${JSON.stringify(g)}'>${et}</button>`;
+  k.innerHTML = `<div class="sira" style="margin:0;justify-content:space-between"><h2 style="margin:0">${E.esc(c.ad)}</h2><button class="ikincil" id="kKapat">Kapat</button></div>
+    <div class="izgara">${tus('⏻ Aç/Kapa', dt ? { tus: 'Standby' } : { acik: !c.acik })}${tus(dt ? 'Sessiz' : (c.sessiz ? 'Sesi aç' : 'Sessiz'), dt ? { tus: 'Mute' } : { sessiz: !c.sessiz })}${dt ? tus('Rehber', { tus: 'Guide' }) : tus('Menü', { tus: 'MENU' })}
+    ${tus('Ses +', dt ? { tus: 'VolumeUp' } : { sesDelta: 1 })}${dt ? tus('▲', { tus: 'Up' }) : tus('▲', { tus: 'UP' })}${dt ? tus('Kanal +', { tus: 'ProgramUp' }) : tus('Kanal +', { tus: 'CHANNELUP' })}
+    ${tus('Ses −', dt ? { tus: 'VolumeDown' } : { sesDelta: -1 })}${tus('OK', dt ? { tus: 'OK' } : { tus: 'ENTER' })}${dt ? tus('Kanal −', { tus: 'ProgramDown' }) : tus('Kanal −', { tus: 'CHANNELDOWN' })}
+    ${tus('Geri', dt ? { tus: 'Back' } : { tus: 'BACK' })}${dt ? tus('▼', { tus: 'Down' }) : tus('▼', { tus: 'DOWN' })}${dt ? tus('Bilgi', { tus: 'Info' }) : tus('Ana', { tus: 'HOME' })}</div>
+    ${dt ? `<div class="sira"><input id="kNo" inputmode="numeric" placeholder="Kanal no" style="flex:1"><button id="kGit">Git</button></div>` : ''}`;
+  k.hidden = false;
+  $('#kKapat').onclick = () => k.hidden = true;
+  k.querySelectorAll('[data-g]').forEach(b => b.onclick = () => komut(c, JSON.parse(b.dataset.g)));
+  if (dt) $('#kGit').onclick = () => /^\d{1,4}$/.test($('#kNo').value) && komut(c, { kanal: $('#kNo').value });
+}
+
+async function tazele() {
+  try { cihazlar = (await E.istek('GET', '/kopru/ihost/cihazlar')).cihazlar || []; $('#durum').textContent = ''; }
+  catch (e) { $('#durum').textContent = e.message; }
+  ciz();
+}
+document.addEventListener('click', e => {
+  const k = e.target.closest('[data-kat]'); if (k) { katNo = +k.dataset.kat; return ciz(); }
+  const g = e.target.closest('#gorunum [data-cihaz]'); if (g) cihazaDokun(g.dataset.cihaz);
+});
+$('#mod').onclick = () => {
+  kameraModu = false; mod = MODLAR[(MODLAR.indexOf(mod) + 1) % 3];
+  try { localStorage.setItem('aksi-ev-mod', mod); } catch { }
+  if (mod !== '3b' && $('#uc')) $('#gorunum').innerHTML = '';
+  ciz();
+};
+
+/* ---------- Kameralar (Imou, kamera servisi). iPhone HLS'i kendisi oynatır; diğer tarayıcılarda hls.js yüklenir. ---------- */
+let hlsYuk = null;
+$('#kam').onclick = async () => {
+  kameraModu = !kameraModu; if (!kameraModu) { $('#gorunum').innerHTML = ''; return ciz(); }
+  $('#katlar').innerHTML = ''; $('#gorunum').innerHTML = '<p class="not">Kameralar yükleniyor…</p>';
+  try {
+    const l = (await E.kamera('/cams')).cams;
+    $('#gorunum').innerHTML = l.length ? l.map(c => `<div class="kart"><h2>${E.esc(c.name)} ${c.online ? '' : '<span class="not">(çevrimdışı)</span>'}</h2>
+      <video playsinline muted controls style="width:100%;border-radius:12px;background:#000;aspect-ratio:16/9" data-kam="${E.esc(c.id)}"></video></div>`).join('')
+      : '<p class="not">Kamera yok. Ayarlar → Kameralar bölümünden ekleyebilirsin.</p>';
+    document.querySelectorAll('[data-kam]').forEach(v => oynat(v).catch(e => v.insertAdjacentHTML('afterend', `<p class="hata">${E.esc(e.message)}</p>`)));
+  } catch (e) { $('#gorunum').innerHTML = `<p class="hata">${E.esc(e.message)}</p>`; }
+};
+async function oynat(v) {
+  const a = await E.kamera('/live?cam=' + encodeURIComponent(v.dataset.kam)), url = a.sd || a.hd;
+  if (!url) throw new Error('Yayın adresi gelmedi');
+  if (v.canPlayType('application/vnd.apple.mpegurl')) { v.src = url; return v.play().catch(() => { }); }
+  hlsYuk = hlsYuk || new Promise((ok, red) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js'; sc.onload = ok; sc.onerror = () => red(new Error('Oynatıcı yüklenemedi')); document.head.appendChild(sc); });
+  await hlsYuk; const h = new Hls(); h.loadSource(url); h.attachMedia(v); v.play().catch(() => { });
+}
+
+(async () => {
+  try {
+    ben = (await hesap.ben()).kullanici;
+    plan = (await E.istek('GET', '/ayarlar/ortak/plan')).veri;
+    if (!plan || !plan.katlar) return location.replace('kurulum.html');
+    if (ben.rol !== 'yonetici') $('#ayar').hidden = true;
+    ciz(); await tazele();
+    setInterval(() => { if (!document.hidden && !kameraModu && $('#kumanda').hidden) tazele(); }, 5000);
+  } catch (e) { $('#hata').textContent = e.message; }
+})();
+</script>
+</body>
+</html>

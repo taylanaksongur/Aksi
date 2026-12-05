@@ -6,7 +6,7 @@ import { DurableObject } from 'cloudflare:workers';
 
 const KAYNAKLAR = ['https://taylanaksongur.github.io', 'https://aksi.systems']; // izinli sayfa kaynakları
 const ALANLAR = ['ev', 'tekne'];          // yetki verilebilen alanlar
-const ORTAK_ALANLAR = ['ev', 'tekne', 'aksi']; // ortak ayar alanları (aksi: giriş yapan herkes okur)
+const ORTAK_ALANLAR = ['ev', 'tekne', 'aksi', 'plan']; // ortak ayar alanları (aksi: giriş yapan herkes okur; plan: sihirbazla kurulan evin planı, ev yetkisi gerekir)
 const ROLLER = ['yonetici', 'aile'];
 // Köprü adına göre gereken alan (herhangi biri yeter). Listede olmayan köprüye yalnızca yönetici ulaşır.
 const KOPRU_ALAN = { ihost: ['ev'], kamera: ['ev', 'tekne'] };
@@ -22,6 +22,37 @@ const DENEME_AD = 20;                      // kullanıcı adı başına 15 dk'da
 const KISISEL_SINIR = 64 * 1024;
 const ORTAK_SINIR = 512 * 1024;
 const GOVDE_SINIR = 600 * 1024;
+
+// ---------- gruplar: her aile ayrı Durable Object. "aksi" ilk (mevcut) gruptur, verisi yerinde kalır. ----------
+const ANA = 'aksi';
+const DIZIN = '~dizin';   // kullanıcı adı -> grup (adlar tüm evlerde tektir, girişte ev kodu gerekmez)
+const GRUP_RE = /^[0-9a-f]{8}$/;
+// Oturumlu istekte grup belirtecin önekinden; oturumsuz üç yolda gövdeden okunur.
+// Yalnız davetle açılmış evler kabul edilir (dizinde kayıtlı): uydurma ev kodu yeni, boş nesne oluşturamaz.
+const BILINEN = new Set();
+async function grupBul(request, env) {
+  const g = await grupAday(request, env);
+  if (g === ANA || BILINEN.has(g)) return g;
+  if (await env.HESAP.get(env.HESAP.idFromName(DIZIN)).grupVar(g)) { BILINEN.add(g); return g; }
+  return null;
+}
+async function grupAday(request, env) {
+  const yol = new URL(request.url).pathname.replace(/\/+$/, '');
+  if (request.method === 'POST' && ['/giris', '/kurulum', '/kopru/kayit'].includes(yol)) {
+    if (Number(request.headers.get('Content-Length') || 0) > GOVDE_SINIR) return ANA;
+    let b; try { b = await request.clone().json(); } catch { return ANA; }
+    if (yol === '/giris') {
+      const ad = String(b?.kullanici || '').trim().toLowerCase();
+      const g = ad.split('@')[1];
+      if (GRUP_RE.test(g || '')) return g;
+      return (await env.HESAP.get(env.HESAP.idFromName(DIZIN)).dizinBul(ad)) || ANA;
+    }
+    return GRUP_RE.test(b?.grup || '') ? b.grup : ANA;
+  }
+  if (yol === '/durum' || yol === '/ic/kamera') { const g = new URL(request.url).searchParams.get('grup'); return GRUP_RE.test(g || '') ? g : ANA; }
+  const t = (request.headers.get('Authorization') || '').match(/^Bearer\s+([0-9a-f]{8})\./);
+  return t ? t[1] : ANA;
+}
 
 // ---------- giriş noktası: CORS + Durable Object'e yönlendirme ----------
 function corsBasliklari(origin) {
@@ -43,8 +74,11 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     let r;
     try {
-      const stub = env.HESAP.get(env.HESAP.idFromName('aksi'));
-      r = await stub.fetch(request);
+      const grup = await grupBul(request, env);
+      if (!grup) return yanit(401, { hata: 'Geçersiz ev kodu ya da oturum' }, cors);
+      const ic = new Request(request);
+      ic.headers.set('X-Grup', grup);   // dışarıdan gelen değer her zaman ezilir
+      r = await env.HESAP.get(env.HESAP.idFromName(grup)).fetch(ic);
     } catch (e) {
       return yanit(503, { hata: 'Servis geçici olarak kullanılamıyor' }, cors);
     }
@@ -122,13 +156,40 @@ export class HesapDeposu extends DurableObject {
         alan TEXT PRIMARY KEY, veri TEXT NOT NULL, surum INTEGER NOT NULL, guncelleme INTEGER NOT NULL, guncelleyen TEXT);
       CREATE TABLE IF NOT EXISTS kopruler (
         ad TEXT PRIMARY KEY, url TEXT NOT NULL, anahtar_ozet TEXT NOT NULL, guncelleme INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS gizli (ad TEXT PRIMARY KEY, veri TEXT NOT NULL, guncelleme INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS dizin (kullanici TEXT PRIMARY KEY, grup TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS gruplar (grup TEXT PRIMARY KEY, olusturma INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS davet (ozet TEXT PRIMARY KEY, bitis INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS kopru_izin (ad TEXT PRIMARY KEY, ozet TEXT NOT NULL, bitis INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS denemeler (
         anahtar TEXT PRIMARY KEY, sayi INTEGER NOT NULL, baslangic INTEGER NOT NULL);
     `);
     this.sahte = null; // olmayan kullanıcıda da aynı süreyi harcamak için
   }
 
+  // Dizin (yalnız "~dizin" örneğinde). Ana evin eski kullanıcıları dizinde olmayabilir: ana ev ayrıca sorulur.
+  grupVar(g) { return !!this.sql.exec('SELECT grup FROM gruplar WHERE grup = ?', g).toArray()[0]; }
+  grupEkle(g) { this.sql.exec('INSERT OR IGNORE INTO gruplar (grup, olusturma) VALUES (?,?)', g, Date.now()); }
+  dizinBul(k) { return this.sql.exec('SELECT grup FROM dizin WHERE kullanici = ?', k).toArray()[0]?.grup || null; }
+  async dizinAyir(k, grup) {
+    const v = this.dizinBul(k);
+    if (v) return v === grup;
+    if (grup !== ANA && await this.env.HESAP.get(this.env.HESAP.idFromName(ANA)).kullaniciVar(k)) return false;
+    this.sql.exec('INSERT OR IGNORE INTO dizin (kullanici, grup) VALUES (?,?)', k, grup);
+    return this.dizinBul(k) === grup;
+  }
+  dizinBirak(k, grup) { this.sql.exec('DELETE FROM dizin WHERE kullanici = ? AND grup = ?', k, grup); }
+  kullaniciVar(k) { return !!this.kullaniciBul('kullanici', k); }
+  async adAyir(k) {
+    if (!(await this.env.HESAP.get(this.env.HESAP.idFromName(DIZIN)).dizinAyir(k, this.grup)))
+      throw new Hata(409, 'Bu kullanıcı adı alınmış, başka bir ad seç');
+  }
+
+  // Yalnız ana evin yöneticisi yeni ev açarken (RPC) çağrılır.
+  davetKoy(ozet, bitis) { this.sql.exec('INSERT INTO davet (ozet, bitis) VALUES (?,?)', ozet, bitis); }
+
   async fetch(request) {
+    this.grup = request.headers.get('X-Grup') || ANA;
     try {
       return await this.yonlendir(request);
     } catch (e) {
@@ -146,6 +207,12 @@ export class HesapDeposu extends DurableObject {
     const ozet = hex(await crypto.subtle.digest('SHA-256', enc.encode('kopru:' + anahtar)));
     const var_ = this.sql.exec('SELECT anahtar_ozet FROM kopruler WHERE ad = ?', ad).toArray()[0];
     if (var_ && var_.anahtar_ozet !== ozet) throw new Hata(403, 'Köprü anahtarı uyuşmuyor');
+    if (!var_ && this.grup !== ANA) {   // yeni grupta köprü adı yalnız yöneticinin verdiği kodla sahiplenilir
+      const izin = await sha256(String(b.izin || ''));
+      const i = this.sql.exec('SELECT ad FROM kopru_izin WHERE ad = ? AND ozet = ? AND bitis > ?', ad, izin, Date.now()).toArray()[0];
+      if (!i) throw new Hata(403, 'Köprü izin kodu gerekli');
+      this.sql.exec('DELETE FROM kopru_izin WHERE ad = ?', ad);
+    }
     this.sql.exec(`INSERT INTO kopruler (ad, url, anahtar_ozet, guncelleme) VALUES (?,?,?,?)
       ON CONFLICT(ad) DO UPDATE SET url = excluded.url, guncelleme = excluded.guncelleme`, ad, adres, ozet, Date.now());
     return yanit(200, { tamam: true });
@@ -198,6 +265,16 @@ export class HesapDeposu extends DurableObject {
     // Ev köprüsü (iHost) kendi tünel adresini bildirir. İlk kayıt anahtarı sabitler; sonrakiler aynı anahtarla gelmeli.
     if (yol === '/kopru/kayit' && m === 'POST') return this.kopruKayit(await this.govde(request));
 
+    // Kamera servisine (servis bağlantısı) evin Imou bilgileri ve kamera listesi. Ortak gizli anahtar olmadan kapalı.
+    if (yol === '/ic/kamera' && m === 'GET') {
+      const a = request.headers.get('X-Ic') || '';
+      if (!this.env.IC_ANAHTAR || a.length !== this.env.IC_ANAHTAR.length || !sabitZamanliEsit(enc.encode(a), enc.encode(this.env.IC_ANAHTAR)))
+        throw new Hata(403, 'Yasak');
+      const g = this.sql.exec("SELECT veri FROM gizli WHERE ad = 'imou'").toArray()[0];
+      const plan = this.ayarOku('ortak', 'alan', 'plan').veri || {};
+      return yanit(200, { imou: g ? JSON.parse(g.veri) : null, kameralar: plan.kameralar || [] });
+    }
+
     const oturum = await this.oturumAl(request);
     const ben = oturum.kullanici;
 
@@ -209,7 +286,42 @@ export class HesapDeposu extends DurableObject {
       this.sql.exec('DELETE FROM oturumlar WHERE ozet = ?', oturum.ozet);
       return yanit(200, { tamam: true });
     }
-    if (yol === '/ben' && m === 'GET') return yanit(200, { kullanici: this.disaVer(ben) });
+    if (yol === '/ben' && m === 'GET') {
+      // Grubunu belirtmeyen denetleyici (bugünkü köprüler, kamera servisi) yalnız ana grubu kabul eder.
+      if ((url.searchParams.get('grup') || ANA) !== this.grup) throw new Hata(403, 'Bu kullanıcı bu eve ait değil');
+      return yanit(200, { kullanici: this.disaVer(ben), grup: this.grup });
+    }
+    if (yol === '/gruplar' && m === 'POST') {
+      if (this.grup !== ANA || ben.rol !== 'yonetici') throw new Hata(403, 'Yeni ev yalnız ana yönetici tarafından açılır');
+      const grup = hex(rastgele(4)), davet = b64url(rastgele(18)), bitis = Date.now() + 7 * 86400000;
+      await this.env.HESAP.get(this.env.HESAP.idFromName(DIZIN)).grupEkle(grup);
+      await this.env.HESAP.get(this.env.HESAP.idFromName(grup)).davetKoy(await sha256(davet), bitis);
+      return yanit(201, { grup, davet, bitis, kod: grup + '.' + davet });
+    }
+    // Gizli bilgiler (ör. Imou appId/secret): yalnız yönetici yazar; geri okunurken gizli kısım dönmez.
+    const gz = yol.match(/^\/gizli\/(imou)$/);
+    if (gz) {
+      if (ben.rol !== 'yonetici') throw new Hata(403, 'Yalnız yönetici');
+      if (m === 'PUT') {
+        const b = await this.govde(request), appId = String(b.appId || '').trim(), secret = String(b.secret || '').trim();
+        if (!/^[A-Za-z0-9_-]{6,80}$/.test(appId) || !/^[A-Za-z0-9_-]{6,120}$/.test(secret)) throw new Hata(400, 'appId ve appSecret geçersiz görünüyor');
+        this.sql.exec('INSERT OR REPLACE INTO gizli (ad, veri, guncelleme) VALUES (?,?,?)', gz[1], JSON.stringify({ appId, secret }), Date.now());
+        return yanit(200, { tamam: true });
+      }
+      if (m === 'GET') {
+        const g = this.sql.exec('SELECT veri, guncelleme FROM gizli WHERE ad = ?', gz[1]).toArray()[0];
+        return yanit(200, g ? { var: true, appId: JSON.parse(g.veri).appId, guncelleme: g.guncelleme } : { var: false });
+      }
+      if (m === 'DELETE') { this.sql.exec('DELETE FROM gizli WHERE ad = ?', gz[1]); return yanit(200, { tamam: true }); }
+    }
+    if (yol === '/kopru-izni' && m === 'POST') {
+      if (ben.rol !== 'yonetici') throw new Hata(403, 'Yalnız yönetici');
+      const ad = String((await this.govde(request)).ad || '');
+      if (!/^[a-z0-9-]{1,30}$/.test(ad)) throw new Hata(400, 'Geçersiz köprü adı');
+      const izin = b64url(rastgele(18));
+      this.sql.exec('INSERT OR REPLACE INTO kopru_izin (ad, ozet, bitis) VALUES (?,?,?)', ad, await sha256(izin), Date.now() + 86400000);
+      return yanit(201, { ad, izin, grup: this.grup, kod: this.grup + '.' + izin });
+    }
     if (yol === '/sifre' && m === 'POST') return this.sifreDegistir(await this.govde(request), oturum, ip);
 
     if (yol === '/ayarlar/kisisel') {
@@ -221,7 +333,8 @@ export class HesapDeposu extends DurableObject {
     if (o) {
       const alan = o[1];
       if (!ORTAK_ALANLAR.includes(alan)) throw new Hata(404, 'Böyle bir alan yok');
-      if (alan !== 'aksi' && !this.alanlari(ben).includes(alan)) throw new Hata(403, 'Bu alana erişimin yok');
+      const gerek = alan === 'plan' ? 'ev' : alan;
+      if (alan !== 'aksi' && !this.alanlari(ben).includes(gerek)) throw new Hata(403, 'Bu alana erişimin yok');
       if (m === 'GET') return yanit(200, this.ayarOku('ortak', 'alan', alan));
       if (m === 'PUT') {
         if (ben.rol !== 'yonetici') throw new Hata(403, 'Ortak ayarları yalnızca yönetici değiştirebilir');
@@ -271,9 +384,17 @@ export class HesapDeposu extends DurableObject {
   async kurulum(b) {
     const ad = adDogrula(b.ad), kullanici = kullaniciDogrula(b.kullanici), sifre = sifreDogrula(b.sifre);
     if (this.kullaniciSayisi() > 0) throw new Hata(409, 'Kurulum zaten yapılmış');
+    if (this.grup !== ANA) {
+      const d = await sha256(String(b.davet || ''));
+      if (!this.sql.exec('SELECT ozet FROM davet WHERE ozet = ? AND bitis > ?', d, Date.now()).toArray()[0])
+        throw new Hata(403, 'Davet kodu geçersiz ya da süresi dolmuş');
+    }
     const s = await this.sifreOzeti(sifre);
     // Özet hesaplanırken başka bir kurulum araya girmiş olabilir: denetim ve ekleme arasında await yok.
     if (this.kullaniciSayisi() > 0) throw new Hata(409, 'Kurulum zaten yapılmış');
+    await this.adAyir(kullanici);
+    if (this.kullaniciSayisi() > 0) throw new Hata(409, 'Kurulum zaten yapılmış');
+    this.sql.exec('DELETE FROM davet');
     const id = hex(rastgele(8));
     this.sql.exec('INSERT INTO kullanicilar (id, ad, kullanici, rol, alanlar, tuz, ozet, tur, olusturma) VALUES (?,?,?,?,?,?,?,?,?)',
       id, ad, kullanici, 'yonetici', JSON.stringify(ALANLAR), s.tuz, s.ozet, s.tur, Date.now());
@@ -283,7 +404,7 @@ export class HesapDeposu extends DurableObject {
   async giris(b, ip) {
     if (typeof b.kullanici !== 'string' || typeof b.sifre !== 'string' || !b.kullanici || !b.sifre)
       throw new Hata(400, 'Kullanıcı adı ve şifre gerekli');
-    const kullanici = b.kullanici.trim().toLowerCase();
+    const kullanici = b.kullanici.trim().toLowerCase().replace(/@[0-9a-f]{8}$/, '');
     const anahtarlar = await this.denemeAnahtarlari(kullanici, ip);
     // Sayaç PBKDF2'den ÖNCE artırılır: Durable Object özet beklerken başka istekleri alır,
     // denetim ve artış aynı senkron adımda olmazsa paralel istekler sınırı aşar.
@@ -370,7 +491,7 @@ export class HesapDeposu extends DurableObject {
   async oturumAc(k) {
     const simdi = Date.now();
     this.sql.exec('DELETE FROM oturumlar WHERE bitis < ?', simdi);
-    const token = b64url(rastgele(32));
+    const token = (this.grup === ANA ? '' : this.grup + '.') + b64url(rastgele(32));
     this.sql.exec('INSERT INTO oturumlar (ozet, kullanici_id, bitis, uzatma) VALUES (?,?,?,?)',
       await sha256(token), k.id, simdi + OTURUM_MS, simdi);
     return { token, kullanici: this.disaVer(k) };
@@ -378,7 +499,7 @@ export class HesapDeposu extends DurableObject {
 
   async oturumAl(request) {
     const a = request.headers.get('Authorization') || '';
-    const t = a.match(/^Bearer\s+([A-Za-z0-9_-]{20,100})$/);
+    const t = a.match(/^Bearer\s+((?:[0-9a-f]{8}\.)?[A-Za-z0-9_-]{20,100})$/);
     if (!t) throw new Hata(401, 'Giriş gerekli');
     const ozet = await sha256(t[1]);
     const o = this.sql.exec('SELECT * FROM oturumlar WHERE ozet = ?', ozet).toArray()[0];
@@ -399,6 +520,7 @@ export class HesapDeposu extends DurableObject {
     const rol = rolDogrula(b.rol || 'aile');
     const alanlar = rol === 'yonetici' ? [...ALANLAR] : alanlarDogrula(b.alanlar || []);
     if (this.kullaniciBul('kullanici', kullanici)) throw new Hata(409, 'Bu kullanıcı adı alınmış');
+    await this.adAyir(kullanici);
     const s = await this.sifreOzeti(sifre);
     if (this.kullaniciBul('kullanici', kullanici)) throw new Hata(409, 'Bu kullanıcı adı alınmış');
     const id = hex(rastgele(8));
@@ -436,6 +558,7 @@ export class HesapDeposu extends DurableObject {
     this.sql.exec('DELETE FROM oturumlar WHERE kullanici_id = ?', id);
     this.sql.exec('DELETE FROM kisisel WHERE kullanici_id = ?', id);
     this.sql.exec('DELETE FROM kullanicilar WHERE id = ?', id);
+    this.env.HESAP.get(this.env.HESAP.idFromName(DIZIN)).dizinBirak(k.kullanici, this.grup).catch(() => {});
     return yanit(200, { tamam: true });
   }
 

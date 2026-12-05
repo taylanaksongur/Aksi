@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1430">
+<title>Aksi · Kurulum</title>
+<link rel="stylesheet" href="ev-ortak.css">
+</head>
+<body>
+<main>
+  <h1>Aksi kurulumu</h1>
+  <div class="adimlar" id="adimlar"></div>
+  <div id="ekran"></div>
+  <p class="hata" id="hata"></p>
+</main>
+<script src="hesap.js"></script>
+<script src="ev-ortak.js"></script>
+<script>
+'use strict';
+const E = aksiEv, $ = s => document.querySelector(s), ekran = $('#ekran');
+const ADIMLAR = ['Hesap', 'iHost', 'Diğer cihazlar', 'Ev planı', 'Cihazlar', 'Kameralar', 'Tekne', 'Aile', 'Bitti'];
+const A = { hesap: 0, ihost: 1, diger: 2, plan: 3, cihaz: 4, kamera: 5, tekne: 6, aile: 7, bitti: 8 };
+let adim = 0, ben = null, grup = null, plan = null, planSurum = 0, cihazlar = [], katNo = 0, yoklama = null;
+const davetKodu = new URLSearchParams(location.hash.slice(1)).get('davet') || '';
+
+function hata(m) { $('#hata').textContent = m || ''; }
+function adimCiz() {
+  $('#adimlar').innerHTML = ADIMLAR.map((a, i) => `<span title="${a}" class="${i < adim ? 'bitti' : i === adim ? 'simdi' : ''}"></span>`).join('');
+}
+function git(n) { adim = n; clearInterval(yoklama); hata(''); adimCiz(); [hesapEkrani, ihostEkrani, digerEkrani, planEkrani, cihazEkrani, kameraEkrani, tekneEkrani, aileEkrani, bittiEkrani][n](); scrollTo(0, 0); }
+function ileriGeri(geri, ileri, ileriYazi = 'İleri') {
+  return `<div class="sira">${geri ? `<button class="ikincil" onclick="git(${adim - 1})">Geri</button>` : ''}<button id="ileri" onclick="${ileri}">${ileriYazi}</button></div>`;
+}
+async function islem(btn, f) {
+  hata(''); if (btn) btn.disabled = true;
+  try { await f(); } catch (e) { hata(e.message); } finally { if (btn) btn.disabled = false; }
+}
+async function planYukle() {
+  const r = await E.istek('GET', '/ayarlar/ortak/plan');
+  plan = r.veri || E.bosPlan(); planSurum = r.surum;
+}
+async function planKaydet() {
+  try { planSurum = (await E.istek('PUT', '/ayarlar/ortak/plan', { veri: plan, surum: planSurum })).surum; }
+  catch (e) { if (e.durum === 409) { planSurum = e.ek.surum; return planKaydet(); } throw e; }
+}
+
+/* ---------- 0. Hesap ---------- */
+function hesapEkrani() {
+  if (E.oturumVar()) return baslat();
+  const [g, d] = davetKodu.split('.');
+  if (g && d) {
+    ekran.innerHTML = `<div class="kart"><h2>Hoş geldin</h2><p class="not">Evin için yönetici hesabını oluştur. Bu hesapla ev ve tekne ayarlarını yaparsın, aileni eklersin.</p>
+      <label>Adın</label><input id="ad" autocomplete="name">
+      <label>Kullanıcı adı (giriş için)</label><input id="ku" autocapitalize="none" autocomplete="username" placeholder="ör. ahmet">
+      <label>Şifre (en az 8 karakter)</label><input id="si" type="password" autocomplete="new-password">
+      <div class="sira"><button id="olustur">Hesabı oluştur</button></div></div>`;
+    $('#olustur').onclick = e => islem(e.target, async () => {
+      E.oturumAc(await E.istek('POST', '/kurulum', { grup: g, davet: d, ad: $('#ad').value, kullanici: $('#ku').value, sifre: $('#si').value }));
+      history.replaceState(null, '', location.pathname + location.search);
+      await baslat();
+    });
+  } else {
+    ekran.innerHTML = `<div class="kart"><h2>Giriş</h2>
+      <label>Kullanıcı adı</label><input id="ku" autocapitalize="none" autocomplete="username">
+      <label>Şifre</label><input id="si" type="password" autocomplete="current-password">
+      <div class="sira"><button id="gir">Giriş yap</button></div>
+      <p class="not">Hesabın yoksa davet linki iste.</p></div>`;
+    $('#gir').onclick = e => islem(e.target, async () => {
+      E.oturumAc(await E.istek('POST', '/giris', { kullanici: $('#ku').value, sifre: $('#si').value }));
+      await baslat();
+    });
+  }
+}
+async function baslat() {
+  const r = await E.istek('GET', '/ben' + (grupTahmin() ? '?grup=' + grupTahmin() : ''));
+  ben = r.kullanici; grup = r.grup;
+  if (grup === 'aksi') return anaEkran();
+  if (ben.rol !== 'yonetici') { ekran.innerHTML = `<div class="kart"><h2>Merhaba ${E.esc(ben.ad)}</h2><p class="not">Kurulumu evin yöneticisi yapar.</p><a class="btn" href="ev-plan.html${location.search}">Panele git</a></div>`; return; }
+  await planYukle();
+  git(plan.kurulumBitti ? A.bitti : A.ihost);
+}
+// Belirteç önekinden ev kodu (ana evde önek yok)
+function grupTahmin() { try { const t = localStorage.getItem(E.OTURUM) || ''; return /^[0-9a-f]{8}\./.test(t) ? t.slice(0, 8) : ''; } catch { return ''; } }
+
+/* Ana ev yöneticisi (Taylan): yeni ev daveti */
+function anaEkran() {
+  adimCiz(); $('#adimlar').innerHTML = '';
+  ekran.innerHTML = `<div class="kart"><h2>Yeni ev daveti</h2>
+    <p class="not">Bir link oluşturur. Arkadaşın linki açıp kendi hesabını, iHost'unu, ev planını ve teknesini kendisi kurar. Link 7 gün geçerli, bir kez kullanılır. Onun evini sen göremezsin.</p>
+    <div class="sira"><button id="davet">Davet linki oluştur</button></div><div id="link"></div></div>`;
+  $('#davet').onclick = e => islem(e.target, async () => {
+    const r = await E.istek('POST', '/gruplar');
+    const url = location.origin + location.pathname + location.search + '#davet=' + r.kod;
+    $('#link').innerHTML = `<div class="kopya"><code>${E.esc(url)}</code><button class="ikincil" id="kop">Kopyala</button></div>
+      <div class="sira"><a class="btn ikincil" target="_blank" href="https://wa.me/?text=${encodeURIComponent('Aksi kurulum linkin: ' + url)}">WhatsApp ile gönder</a></div>`;
+    $('#kop').onclick = () => navigator.clipboard.writeText(url);
+  });
+}
+
+/* ---------- 1. iHost ---------- */
+function ihostEkrani() {
+  ekran.innerHTML = `<div class="kart"><h2>iHost'u bağla</h2>
+    <p class="not">iHost'ta Aksi köprüsü çalışmalı. Bir kez yapılır, yaklaşık 5 dakika sürer.</p>
+    <div id="kopruDurum" class="not">Köprü durumu kontrol ediliyor…</div><div id="kurulumBilgi"></div></div>
+    <div class="kart" id="eslemeKart" hidden><h2>iHost'u eşleştir</h2>
+    <p class="not">iHost'un üstündeki düğmeye bas, ardından 5 dakika içinde aşağıdaki düğmeye dokun.</p>
+    <div class="sira"><button id="esle">Eşleştir</button><span id="esleDurum" class="not"></span></div>
+    <p class="not">Köprü konteynerini silip yeniden kurduysan önce sıfırla: <button class="ikincil" id="sifirla" style="min-height:36px">Köprüyü sıfırla</button></p></div>
+    ${ileriGeri(false, 'git(A.diger)')}`;
+  $('#ileri').disabled = true;
+  $('#esle').onclick = e => islem(e.target, async () => {
+    await E.istek('POST', '/kopru/ihost/eslestir');
+    await cihazlariAl(); $('#esleDurum').innerHTML = `<span class="tamam">Eşleşti: ${cihazlar.length} cihaz bulundu</span>`; $('#ileri').disabled = false;
+  });
+  $('#sifirla').onclick = e => islem(e.target, async () => {
+    if (!confirm('Köprü kaydı silinsin mi? Sonra Docker ayarlarını yeni kodla güncellemen gerekir.')) return;
+    await E.istek('DELETE', '/kopru/ihost'); git(A.ihost);
+  });
+  kopruKontrol(true);
+  yoklama = setInterval(() => kopruKontrol(false), 5000);
+}
+async function kopruKontrol(ilk) {
+  let adres = null;
+  try { adres = await E.istek('GET', '/kopru/ihost/adres'); } catch (e) { if (e.durum !== 404) return; }
+  if (!adres) {
+    if (ilk) kurulumBilgisi();
+    $('#kopruDurum').textContent = 'Köprü bekleniyor… (kurulumu bitirince burası kendiliğinden değişir)';
+    return;
+  }
+  clearInterval(yoklama);
+  $('#kopruDurum').innerHTML = '<span class="tamam">✓ Köprü bağlandı</span>'; $('#kurulumBilgi').innerHTML = '';
+  $('#eslemeKart').hidden = false;
+  try { await cihazlariAl(); if (cihazlar.length) { $('#esleDurum').innerHTML = `<span class="tamam">Zaten eşli: ${cihazlar.length} cihaz</span>`; $('#ileri').disabled = false; } } catch { }
+}
+async function kurulumBilgisi() {
+  const r = await E.istek('POST', '/kopru-izni', { ad: 'ihost' });
+  const komut = `--eval=require("child_process").execSync("wget -qO /b.sh https://raw.githubusercontent.com/taylanaksongur/akilli-ev/main/ihost-koprusu/baslat.sh && sh /b.sh",{stdio:"inherit"})`;
+  const satir = (et, d) => `<label>${et}</label><div class="kopya"><code>${E.esc(d)}</code><button class="ikincil" onclick="navigator.clipboard.writeText(this.previousElementSibling.textContent)">Kopyala</button></div>`;
+  $('#kurulumBilgi').innerHTML = `<ol class="not">
+      <li>Bilgisayar ya da telefondan <b>http://ihost.local</b> adresini aç (iHost'la aynı Wi-Fi'de ol).</li>
+      <li><b>Docker → Image</b> bölümünden <code>arm32v7/node:20-alpine</code> imajını indir.</li>
+      <li><b>Docker → Container → Yeni</b>: aşağıdaki değerleri gir. Ağ: <b>host</b>, yeniden başlatma: <b>her zaman</b>, birim: <b>/data</b>.</li></ol>
+    ${satir('Ad', 'aksi-kopru')}${satir('İmaj', 'arm32v7/node:20-alpine')}
+    ${satir('Ortam değişkeni', 'AKSI_KOD=' + r.kod)}${satir('Ortam değişkeni', 'HESAP=' + E.SUNUCU)}${satir('Komut', komut)}
+    <p class="not">Kod 24 saat geçerli ve kişiye özel; kimseyle paylaşma. Süresi dolarsa bu sayfayı yenile.</p>`;
+}
+async function cihazlariAl() { cihazlar = (await E.istek('GET', '/kopru/ihost/cihazlar')).cihazlar || []; }
+
+/* ---------- 2. Diğer cihazlar (köprü üstünden; hepsi isteğe bağlı) ---------- */
+function digerEkrani() {
+  const kutu = (id, baslik, not, alanlar) => `<div class="kart"><h2>${baslik}</h2><p class="not">${not}</p>${alanlar}
+    <div class="sira"><button class="ikincil" id="${id}Btn">Bağla</button><span class="not" id="${id}Durum"></span></div></div>`;
+  ekran.innerHTML = `<p class="not">Bunlar yalnız evinde varsa gerekir. Yoksa geç.</p>`
+    + kutu('mr', 'Meross', 'Meross uygulamasındaki e-posta ve şifren. Şifre saklanmaz, yalnız evindeki köprüde oturum anahtarı kalır.',
+      `<label>E-posta</label><input id="mrE" type="email" autocomplete="off"><label>Şifre</label><input id="mrS" type="password" autocomplete="off"><label>Doğrulama kodu (istenirse)</label><input id="mrK" inputmode="numeric">`)
+    + kutu('cs', 'Cosa termostat', 'Cosa uygulamasındaki e-posta ve şifren. Bilgiler yalnız evindeki köprüde durur.',
+      `<label>E-posta</label><input id="csE" type="email" autocomplete="off"><label>Şifre</label><input id="csS" type="password" autocomplete="off">`)
+    + kutu('lg', 'LG TV (webOS)', 'TV açıkken bağlan; TV ekranında çıkan izin sorusunu kabul et. IP adresini TV ayarları → Ağ bölümünde görürsün.',
+      `<label>TV'nin IP adresi</label><input id="lgI" inputmode="decimal" placeholder="192.168.1.50"><label>MAC adresi (TV'yi uzaktan açmak için, isteğe bağlı)</label><input id="lgM" placeholder="90:7A:BE:..."><label>Ad</label><input id="lgA" value="Salon TV">`)
+    + `<div class="kart"><h2>Digiturk kutusu</h2><p class="not">Kutunun IP adresini (kutu menüsü → Ayarlar → Ağ) ve sertifika paketini yapıştır, Kaydet'e bas. Sonra Eşleştir'e bas ve TV'de çıkan onayı kabul et. Sertifika paketini Aksi yöneticisinden iste; yalnız evindeki köprüde saklanır.</p>
+      <label>Kutunun IP adresi</label><input id="dtI" inputmode="decimal" placeholder="192.168.1.60">
+      <label>Sertifika paketi</label><textarea id="dtP" rows="4" spellcheck="false" autocomplete="off" style="width:100%;border-radius:12px;border:1px solid var(--line);background:var(--panel-2);color:var(--fg);font:12px ui-monospace,monospace;padding:10px" placeholder="-----BEGIN CERTIFICATE----- … -----END PRIVATE KEY-----"></textarea>
+      <div class="sira"><button class="ikincil" id="dtKaydet">Kaydet</button><button class="ikincil" id="dtEsle">Eşleştir</button><span class="not" id="dtDurum"></span></div></div>`
+    + ileriGeri(true, 'git(A.plan)');
+  $('#dtKaydet').onclick = e => islem(e.target, async () => {
+    const r = await E.istek('POST', '/kopru/ihost/digiturk/giris', { ip: $('#dtI').value.trim(), pem: $('#dtP').value.trim() || undefined, ad: 'Digiturk' });
+    $('#dtP').value = ''; $('#dtDurum').innerHTML = r.kurulu ? '<span class="tamam">✓ Kaydedildi, şimdi Eşleştir</span>' : E.esc(r.uyari || 'IP kaydedildi');
+  });
+  $('#dtEsle').onclick = e => islem(e.target, async () => {
+    let k = await E.istek('POST', '/kopru/ihost/digiturk/eslestir-basla', {});
+    $('#dtDurum').textContent = `TV'de çıkan onayı kabul et (kod ${k.kod || ''})…`;
+    for (let i = 0; i < 20; i++) {   // en çok ~3 dk
+      let d; try { d = await E.istek('POST', '/kopru/ihost/digiturk/eslestir-sor', {}); } catch { continue; }
+      if (d.durum === 'oldu') { $('#dtDurum').innerHTML = '<span class="tamam">✓ Eşleşti</span>'; return; }
+      if (d.durum === 'red') throw new Error('TV\'de onay reddedildi');
+      if (d.durum === 'suresi-doldu') { k = await E.istek('POST', '/kopru/ihost/digiturk/eslestir-basla', {}); $('#dtDurum').textContent = `Yeni kod: ${k.kod || ''}; TV'de kabul et…`; }
+    }
+    throw new Error('Onay gelmedi; yeniden dene');
+  });
+  const bagla = (id, yol, govde, yazi) => $('#' + id + 'Btn').onclick = e => islem(e.target, async () => {
+    const r = await E.istek('POST', '/kopru/ihost' + yol, govde());
+    $('#' + id + 'Durum').innerHTML = `<span class="tamam">✓ ${yazi(r)}</span>`;
+  });
+  bagla('mr', '/meross/giris', () => ({ eposta: $('#mrE').value, sifre: $('#mrS').value, kod: $('#mrK').value || undefined }), r => 'Bağlandı' + (r.cihaz != null ? `: ${r.cihaz} cihaz` : ''));
+  bagla('cs', '/cosa/giris', () => ({ eposta: $('#csE').value, sifre: $('#csS').value }), r => `Bağlandı: ${r.cihaz} termostat`);
+  bagla('lg', '/lg/giris', () => ({ ip: $('#lgI').value, mac: $('#lgM').value || undefined, ad: $('#lgA').value }), () => 'Kaydedildi; TV ekranındaki izni kabul et');
+}
+
+/* ---------- Kameralar (Imou) ---------- */
+async function kameraEkrani() {
+  ekran.innerHTML = `<div class="kart"><h2>Imou kameralar</h2>
+    <p class="not">Kameraların Imou uygulamasındaysa: <b>open.imoulife.com</b> adresinde Imou hesabınla giriş yap, <b>Uygulama oluştur</b> de ve verilen <b>AppId</b> ile <b>AppSecret</b>'ı buraya yaz. Bir kez yapılır. Kamera yoksa geç. Teknede ilk seçilen kamera <b>ön</b>, ikincisi <b>arka</b> kamera olur.</p>
+    <div id="imouDurum" class="not"></div>
+    <label>AppId</label><input id="appId" autocomplete="off" autocapitalize="none">
+    <label>AppSecret</label><input id="secret" type="password" autocomplete="off" autocapitalize="none">
+    <div class="sira"><button class="ikincil" id="kaydet">Kaydet</button><button id="bul">Kameraları bul</button></div>
+    <div id="kameralar"></div></div>${ileriGeri(true, 'kameraIleri()')}`;
+  try { const g = await E.istek('GET', '/gizli/imou'); $('#imouDurum').innerHTML = g.var ? `<span class="tamam">✓ Imou bilgileri kayıtlı (AppId ${E.esc(g.appId)})</span>` : 'Imou bilgileri girilmedi.'; } catch { }
+  $('#kaydet').onclick = e => islem(e.target, async () => {
+    await E.istek('PUT', '/gizli/imou', { appId: $('#appId').value, secret: $('#secret').value });
+    $('#secret').value = ''; $('#imouDurum').innerHTML = '<span class="tamam">✓ Kaydedildi</span>';
+  });
+  $('#bul').onclick = e => islem(e.target, async () => {
+    const l = (await E.kamera('/kesfet')).cihazlar;
+    const var_ = Object.fromEntries((plan.kameralar || []).map(k => [k.dev, k]));
+    $('#kameralar').innerHTML = l.length ? l.map(c => { const k = var_[c.dev] || {}; return `<div class="kart" data-dev="${E.esc(c.dev)}" style="margin:8px 0;padding:12px">
+      <label style="margin:0"><input type="checkbox" class="sec" style="width:auto;min-height:0" ${!plan.kameralar || var_[c.dev] ? 'checked' : ''}> ${E.esc(c.ad)} ${c.online ? '' : '<span class="not">(çevrimdışı)</span>'}</label>
+      <label>Görünecek ad</label><input class="ad" value="${E.esc(k.ad || c.ad)}">
+      <label>Nerede</label><select class="alan"><option value="ev">Ev</option><option value="tekne" ${k.alan === 'tekne' ? 'selected' : ''}>Tekne</option></select></div>`; }).join('')
+      : '<p class="not">Imou hesabında kamera bulunamadı.</p>';
+  });
+}
+async function kameraIleri() {
+  const kartlar = [...document.querySelectorAll('#kameralar [data-dev]')];
+  if (kartlar.length) plan.kameralar = kartlar.filter(k => k.querySelector('.sec').checked)
+    .map(k => ({ dev: k.dataset.dev, ad: k.querySelector('.ad').value.trim().slice(0, 30) || k.dataset.dev, alan: k.querySelector('.alan').value }));
+  await islem($('#ileri'), async () => { await planKaydet(); git(A.tekne); });
+}
+
+/* ---------- 2. Ev planı ---------- */
+let secOda = null;
+function planEkrani() {
+  ekran.innerHTML = `<div class="kart"><h2>Ev planı</h2>
+    <p class="not">Kat ekle. Odayı çizmek için plan üstünde parmağını sürükle. Bir odaya dokunarak adını değiştir ya da sil. Kabaca çizmen yeterli.</p>
+    <div class="sekmeler" id="katlar"></div><div id="cizim"></div>
+    <div id="odaDuzen"></div>
+    <div class="sira"><button class="ikincil" id="katEkle">+ Kat</button><button class="ikincil" id="katAd">Katın adı</button><button class="ikincil tehlike" id="katSil">Katı sil</button></div></div>
+    ${ileriGeri(true, 'planIleri()')}`;
+  $('#katEkle').onclick = () => { plan.katlar.push({ ad: (plan.katlar.length + 1) + '. kat', odalar: [] }); katNo = plan.katlar.length - 1; planCiz(); };
+  $('#katAd').onclick = () => { const a = prompt('Katın adı', plan.katlar[katNo].ad); if (a) { plan.katlar[katNo].ad = a.slice(0, 30); planCiz(); } };
+  $('#katSil').onclick = () => {
+    if (plan.katlar.length < 2 || !confirm(plan.katlar[katNo].ad + ' silinsin mi?')) return;
+    plan.katlar.splice(katNo, 1);
+    for (const [id, y] of Object.entries(plan.cihazlar)) { if (y.kat === katNo) delete plan.cihazlar[id]; else if (y.kat > katNo) y.kat--; }
+    katNo = 0; planCiz();
+  };
+  planCiz();
+}
+function katSekmeleri(el, sonra) {
+  el.innerHTML = plan.katlar.map((k, i) => `<button class="${i === katNo ? 'secili' : ''}" data-i="${i}">${E.esc(k.ad)}</button>`).join('');
+  el.onclick = e => { const b = e.target.closest('button'); if (b) { katNo = +b.dataset.i; secOda = null; sonra(); } };
+}
+function planCiz() {
+  katSekmeleri($('#katlar'), planCiz);
+  const kat = plan.katlar[katNo];
+  $('#cizim').innerHTML = E.planSvg(kat, { cizgiler: true, secili: secOda, katNo, yerler: plan.cihazlar, cihazlar });
+  const svg = $('#cizim svg'); let bas = null, rect = null;
+  svg.onpointerdown = e => {
+    const g = e.target.closest('[data-oda]');
+    bas = E.svgNokta(svg, e); bas.oda = g ? +g.dataset.oda : null; bas.t = Date.now();
+    svg.setPointerCapture(e.pointerId);
+  };
+  svg.onpointermove = e => {
+    if (!bas) return; const p = E.svgNokta(svg, e);
+    if (Math.abs(p.x - bas.x) + Math.abs(p.y - bas.y) < .6) return;
+    const x = Math.round(Math.min(p.x, bas.x)), y = Math.round(Math.min(p.y, bas.y));
+    const w = Math.max(1, Math.round(Math.max(p.x, bas.x)) - x), h = Math.max(1, Math.round(Math.max(p.y, bas.y)) - y);
+    if (!rect) { rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); rect.setAttribute('class', 'cizim'); svg.appendChild(rect); }
+    Object.entries({ x, y, width: w, height: h }).forEach(([k, v]) => rect.setAttribute(k, v)); rect.d = { x, y, w, h };
+  };
+  svg.onpointerup = () => {
+    if (rect && rect.d && rect.d.w >= 1 && rect.d.h >= 1) {
+      const ad = prompt('Odanın adı (ör. Salon, Mutfak)', 'Oda ' + (kat.odalar.length + 1));
+      if (ad) { kat.odalar.push(Object.assign({ ad: ad.slice(0, 30) }, rect.d)); secOda = kat.odalar.length - 1; }
+    } else if (bas && bas.oda !== null) secOda = bas.oda; else secOda = null;
+    bas = null; rect = null; planCiz();
+  };
+  const o = kat.odalar[secOda];
+  $('#odaDuzen').innerHTML = o ? `<div class="sira"><b>${E.esc(o.ad)}</b><button class="ikincil" id="odaAd">Adını değiştir</button><button class="tehlike" id="odaSil">Odayı sil</button></div>` : '';
+  if (o) {
+    $('#odaAd').onclick = () => { const a = prompt('Odanın adı', o.ad); if (a) { o.ad = a.slice(0, 30); planCiz(); } };
+    $('#odaSil').onclick = () => { kat.odalar.splice(secOda, 1); secOda = null; planCiz(); };
+  }
+}
+async function planIleri() {
+  if (!plan.katlar.some(k => k.odalar.length)) return hata('En az bir oda çiz.');
+  await islem($('#ileri'), async () => { await planKaydet(); git(A.cihaz); });
+}
+
+/* ---------- 3. Cihazlar ---------- */
+let secCihaz = null;
+async function cihazEkrani() {
+  ekran.innerHTML = `<div class="kart"><h2>Cihazları yerleştir</h2>
+    <p class="not">Listeden bir cihaz seç, sonra plan üstünde bulunduğu yere dokun. Yeşil çerçeveliler yerleşti. Plandaki bir cihaza dokunursan kaldırılır.</p>
+    <div class="cihazlar-sec" id="liste">Yükleniyor…</div>
+    <div class="sekmeler" id="katlar"></div><div id="cizim"></div></div>
+    ${ileriGeri(true, 'cihazIleri()')}`;
+  try { await cihazlariAl(); } catch (e) { hata(e.message); }
+  cihazCiz();
+}
+function cihazCiz() {
+  $('#liste').innerHTML = cihazlar.length ? cihazlar.map(c => `<button data-id="${E.esc(c.id)}" class="${c.id === secCihaz ? 'secili' : ''} ${plan.cihazlar[c.id] ? 'yerlesik' : ''}">${E.simge(c)} ${E.esc(c.ad)}</button>`).join('') : '<span class="not">Cihaz bulunamadı. iHost uygulamasında cihazların ekli mi?</span>';
+  $('#liste').onclick = e => { const b = e.target.closest('button'); if (b) { secCihaz = b.dataset.id === secCihaz ? null : b.dataset.id; cihazCiz(); } };
+  katSekmeleri($('#katlar'), cihazCiz);
+  $('#cizim').innerHTML = E.planSvg(plan.katlar[katNo], { katNo, yerler: plan.cihazlar, cihazlar });
+  const svg = $('#cizim svg');
+  svg.onclick = e => {
+    const g = e.target.closest('[data-cihaz]');
+    if (g && !secCihaz) { delete plan.cihazlar[g.dataset.cihaz]; return cihazCiz(); }
+    if (!secCihaz) return hata('Önce listeden bir cihaz seç.');
+    const p = E.svgNokta(svg, e); hata('');
+    plan.cihazlar[secCihaz] = { kat: katNo, x: +p.x.toFixed(2), y: +p.y.toFixed(2), ad: (cihazlar.find(c => c.id === secCihaz) || {}).ad };
+    const sira = cihazlar.findIndex(c => c.id === secCihaz);
+    secCihaz = (cihazlar.slice(sira + 1).find(c => !plan.cihazlar[c.id]) || {}).id || null;   // sıradakine geç
+    cihazCiz();
+  };
+}
+async function cihazIleri() { await islem($('#ileri'), async () => { await planKaydet(); git(A.kamera); }); }
+
+/* ---------- 4. Tekne ---------- */
+function tekneEkrani() {
+  const t = plan.tekne || {};
+  ekran.innerHTML = `<div class="kart"><h2>Tekne</h2>
+    <p class="not">Teknen yoksa bu adımı geç. Tekne kartına Bluetooth ile tekne panelinden ilk bağlanışta bağlanılır.</p>
+    <label><input type="checkbox" id="var" style="width:auto;min-height:0" ${t.ad ? 'checked' : ''}> Teknem var</label>
+    <label>Teknenin adı</label><input id="ad" value="${E.esc(t.ad || '')}">
+    <label>Model (isteğe bağlı)</label><input id="model" value="${E.esc(t.model || '')}">
+    <label>Bağlı olduğu liman / marina</label><input id="liman" value="${E.esc(t.liman || '')}">
+    <label>Harita merkezi</label><div class="sira" style="margin:0"><button class="ikincil" id="konum">Şu anki konumu kullan</button><span class="not" id="konumYazi">${t.lat ? t.lat.toFixed(4) + ', ' + t.lon.toFixed(4) : 'Seçilmedi'}</span></div>
+    <label>Çevredeki gemiler (deniz mili)</label><input id="ais" type="number" min="1" max="20" value="${t.aisMil || 5}"></div>
+    ${ileriGeri(true, 'tekneIleri()')}`;
+  $('#konum').onclick = () => navigator.geolocation.getCurrentPosition(p => { t.lat = p.coords.latitude; t.lon = p.coords.longitude; $('#konumYazi').textContent = t.lat.toFixed(4) + ', ' + t.lon.toFixed(4); plan.tekne = t; }, () => hata('Konum alınamadı'));
+}
+async function tekneIleri() {
+  const t = plan.tekne || {};
+  plan.tekne = $('#var').checked ? Object.assign(t, { model: $('#model').value.trim().slice(0, 40), ad: $('#ad').value.trim().slice(0, 40), liman: $('#liman').value.trim().slice(0, 60), aisMil: Math.max(1, Math.min(20, +$('#ais').value || 5)) }) : {};
+  if ($('#var').checked && !plan.tekne.ad) return hata('Teknenin adını yaz.');
+  await islem($('#ileri'), async () => { await planKaydet(); git(A.aile); });
+}
+
+/* ---------- 5. Aile ---------- */
+async function aileEkrani() {
+  ekran.innerHTML = `<div class="kart"><h2>Aile</h2><p class="not">Ailen kendi kullanıcı adı ve şifresiyle girer. Ne göreceklerini sen seçersin. İstersen sonra da eklersin.</p>
+    <div id="kisiler" class="not">Yükleniyor…</div>
+    <label>Adı</label><input id="ad"><label>Kullanıcı adı</label><input id="ku" autocapitalize="none">
+    <label>Geçici şifre (en az 8)</label><input id="si" type="text" autocomplete="off">
+    <label><input type="checkbox" id="ev" style="width:auto;min-height:0" checked> Ev</label>
+    <label><input type="checkbox" id="tk" style="width:auto;min-height:0" checked> Tekne</label>
+    <div class="sira"><button class="ikincil" id="ekle">Kişi ekle</button></div></div>
+    ${ileriGeri(true, 'git(A.bitti)', 'Bitir')}`;
+  const liste = async () => {
+    const k = (await E.istek('GET', '/kullanicilar')).kullanicilar;
+    $('#kisiler').innerHTML = k.map(x => `${E.esc(x.ad)} <code>${E.esc(x.kullanici)}</code> · ${x.rol === 'yonetici' ? 'yönetici' : x.alanlar.join(', ')}`).join('<br>');
+  };
+  $('#ekle').onclick = e => islem(e.target, async () => {
+    await E.istek('POST', '/kullanicilar', { ad: $('#ad').value, kullanici: $('#ku').value, sifre: $('#si').value, rol: 'aile', alanlar: [$('#ev').checked && 'ev', $('#tk').checked && 'tekne'].filter(Boolean) });
+    ['#ad', '#ku', '#si'].forEach(s => $(s).value = ''); await liste();
+  });
+  liste().catch(e => hata(e.message));
+}
+
+/* ---------- 6. Bitti ---------- */
+async function bittiEkrani() {
+  if (!plan.kurulumBitti) { plan.kurulumBitti = true; try { await planKaydet(); } catch (e) { hata(e.message); } }
+  ekran.innerHTML = `<div class="kart"><h2>Kurulum tamam 🎉</h2><p class="not">Her şeyi daha sonra buradan değiştirebilirsin.</p>
+    <div class="sira"><a class="btn" href="ev-plan.html${location.search}">Ev paneline git</a></div>
+    <div class="sira">${ADIMLAR.slice(1, -1).map((a, i) => `<button class="ikincil" onclick="git(${i + 1})">${a}</button>`).join('')}</div>
+    <div class="sira"><button class="ikincil" onclick="aksiEv.cikis();location.reload()">Çıkış yap</button></div></div>`;
+}
+
+addEventListener('aksi-cikis', () => location.reload());
+addEventListener('hashchange', () => location.reload());
+adimCiz(); hesapEkrani();
+</script>
+</body>
+</html>
