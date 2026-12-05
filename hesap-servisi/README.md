@@ -61,5 +61,5 @@ Tüm istekler ve yanıtlar JSON biçimindedir. Oturum gereken isteklerde `Author
 - `GET /ben?grup=<kod>`: ev kodunu belirtmeyen denetleyici yalnız ana evi kabul eder.
 - `ortak/plan`: sihirbazla kurulan evin katları, odaları, cihaz yerleri, kameraları ve teknesi (ev yetkisi gerekir).
 - `PUT/GET/DELETE /gizli/imou` (yönetici): Imou appId/appSecret; okurken secret dönmez.
-- `GET /ic/kamera?grup=` yalnız `X-Ic: IC_ANAHTAR` ile (kamera servisi için).
+- Kamera servisi evin Imou bilgilerini `IcKamera` iç kapısından (servis bağlantısı, entrypoint) alır; internetten ulaşılamaz, gizli anahtar gerekmez.
 - Test: `node test.mjs worker.js` (miniflare; 34 yalıtım testi).

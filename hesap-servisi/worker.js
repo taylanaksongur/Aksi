@@ -2,7 +2,7 @@
 // Aile kullanıcıları, roller (yonetici | aile), alan yetkileri (ev | tekne), kişisel ve ortak ayarlar.
 // Tüm veri tek bir SQLite tabanlı Durable Object'te ("aksi") durur. Şifreler PBKDF2-SHA256 ile,
 // oturum belirteçleri yalnızca SHA-256 özetiyle saklanır. Düz metin şifre/belirteç günlüğe yazılmaz.
-import { DurableObject } from 'cloudflare:workers';
+import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 
 const KAYNAKLAR = ['https://taylanaksongur.github.io', 'https://aksi.systems']; // izinli sayfa kaynakları
 const ALANLAR = ['ev', 'tekne'];          // yetki verilebilen alanlar
@@ -49,7 +49,7 @@ async function grupAday(request, env) {
     }
     return GRUP_RE.test(b?.grup || '') ? b.grup : ANA;
   }
-  if (yol === '/durum' || yol === '/ic/kamera') { const g = new URL(request.url).searchParams.get('grup'); return GRUP_RE.test(g || '') ? g : ANA; }
+  if (yol === '/durum') { const g = new URL(request.url).searchParams.get('grup'); return GRUP_RE.test(g || '') ? g : ANA; }
   const t = (request.headers.get('Authorization') || '').match(/^Bearer\s+([0-9a-f]{8})\./);
   return t ? t[1] : ANA;
 }
@@ -87,6 +87,14 @@ export default {
     return new Response(r.body, { status: r.status, headers: h });
   },
 };
+
+// ---------- iç kapı: yalnız Cloudflare servis bağlantısıyla (entrypoint "IcKamera") çağrılabilir, internetten ulaşılamaz ----------
+export class IcKamera extends WorkerEntrypoint {
+  async kamera(grup) {
+    if (!GRUP_RE.test(grup || '') || !(await this.env.HESAP.get(this.env.HESAP.idFromName(DIZIN)).grupVar(grup))) return null;
+    return this.env.HESAP.get(this.env.HESAP.idFromName(grup)).icKamera();
+  }
+}
 
 // ---------- yardımcılar ----------
 function yanit(durum, veri, ek = {}) {
@@ -185,6 +193,13 @@ export class HesapDeposu extends DurableObject {
       throw new Hata(409, 'Bu kullanıcı adı alınmış, başka bir ad seç');
   }
 
+  // Kamera servisinin iç kapısı (IcKamera) çağırır: evin Imou bilgileri ve kamera listesi.
+  icKamera() {
+    const g = this.sql.exec("SELECT veri FROM gizli WHERE ad = 'imou'").toArray()[0];
+    const plan = this.ayarOku('ortak', 'alan', 'plan').veri || {};
+    return { imou: g ? JSON.parse(g.veri) : null, kameralar: plan.kameralar || [] };
+  }
+
   // Yalnız ana evin yöneticisi yeni ev açarken (RPC) çağrılır.
   davetKoy(ozet, bitis) { this.sql.exec('INSERT INTO davet (ozet, bitis) VALUES (?,?)', ozet, bitis); }
 
@@ -264,16 +279,6 @@ export class HesapDeposu extends DurableObject {
 
     // Ev köprüsü (iHost) kendi tünel adresini bildirir. İlk kayıt anahtarı sabitler; sonrakiler aynı anahtarla gelmeli.
     if (yol === '/kopru/kayit' && m === 'POST') return this.kopruKayit(await this.govde(request));
-
-    // Kamera servisine (servis bağlantısı) evin Imou bilgileri ve kamera listesi. Ortak gizli anahtar olmadan kapalı.
-    if (yol === '/ic/kamera' && m === 'GET') {
-      const a = request.headers.get('X-Ic') || '';
-      if (!this.env.IC_ANAHTAR || a.length !== this.env.IC_ANAHTAR.length || !sabitZamanliEsit(enc.encode(a), enc.encode(this.env.IC_ANAHTAR)))
-        throw new Hata(403, 'Yasak');
-      const g = this.sql.exec("SELECT veri FROM gizli WHERE ad = 'imou'").toArray()[0];
-      const plan = this.ayarOku('ortak', 'alan', 'plan').veri || {};
-      return yanit(200, { imou: g ? JSON.parse(g.veri) : null, kameralar: plan.kameralar || [] });
-    }
 
     const oturum = await this.oturumAl(request);
     const ben = oturum.kullanici;

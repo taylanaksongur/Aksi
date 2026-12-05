@@ -11,7 +11,6 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      IC: ${{ secrets.AKSI_IC_ANAHTAR }}   # hesap ve kamera servisleri arasındaki ortak gizli anahtar
     steps:
       - uses: actions/checkout@v4
         with: { repository: taylanaksongur/akilli-ev, path: akilli-ev }
@@ -20,7 +19,3 @@ jobs:
       - name: Yükle
         working-directory: akilli-ev/kamera-koprusu
         run: npx --yes wrangler@4 deploy
-      - name: Ortak iç anahtarı yükle
-        if: ${{ env.IC != '' }}
-        working-directory: akilli-ev/kamera-koprusu
-        run: printf '%s' "$IC" | npx --yes wrangler@4 secret put IC_ANAHTAR
