@@ -201,6 +201,9 @@ export class HesapDeposu extends DurableObject {
   // Yalnız yeni evlerin kurulumunda (RPC): ana evin paylaştığı Digiturk sertifikası
   anaDigiturk() { const g = this.sql.exec("SELECT veri FROM gizli WHERE ad = 'digiturk'").toArray()[0]; return g ? JSON.parse(g.veri).pem : null; }
 
+  // Ana evin canlı yayın listesi: tüm evlere temel liste (RPC ile de okunur)
+  anaYayinlar() { const g = this.sql.exec("SELECT veri, guncelleme FROM gizli WHERE ad = 'yayinlar'").toArray()[0]; return g ? { yayinlar: JSON.parse(g.veri), guncelleme: g.guncelleme } : { yayinlar: [], guncelleme: 0 }; }
+
   // Kamera servisinin iç kapısı (IcKamera) çağırır: evin Imou bilgileri ve kamera listesi.
   icKamera() {
     const g = this.sql.exec("SELECT veri FROM gizli WHERE ad = 'imou'").toArray()[0];
@@ -321,6 +324,24 @@ export class HesapDeposu extends DurableObject {
       return yanit(201, { grup, davet, bitis, kod: grup + '.' + davet });
     }
     // Gizli bilgiler (ör. Imou appId/secret): yalnız yönetici yazar; geri okunurken gizli kısım dönmez.
+    // Canlı yayın temel listesi: ana evin yöneticisi yayınlar, giriş yapmış herkes (her evde) okur.
+    if (yol === '/varsayilan-yayinlar') {
+      if (m === 'GET') return yanit(200, this.grup === ANA ? this.anaYayinlar() : await this.env.HESAP.get(this.env.HESAP.idFromName(ANA)).anaYayinlar());
+      if (m === 'PUT') {
+        if (this.grup !== ANA || ben.rol !== 'yonetici') throw new Hata(403, 'Yalnız ana evin yöneticisi');
+        const l = (await this.govde(request)).yayinlar;
+        if (!Array.isArray(l) || l.length > 100) throw new Hata(400, 'Liste geçersiz');
+        const temiz = [];
+        for (const y of l) {
+          const ad = String(y && y.ad || '').trim().slice(0, 40), url = String(y && y.url || '').trim();
+          let u; try { u = new URL(url); } catch { continue; }
+          if (!ad || u.protocol !== 'https:' || u.username || u.password || url.length > 1000) continue;   // şifreli adres paylaşılmaz
+          temiz.push({ ad, url });
+        }
+        this.sql.exec("INSERT OR REPLACE INTO gizli (ad, veri, guncelleme) VALUES ('yayinlar', ?, ?)", JSON.stringify(temiz), Date.now());
+        return yanit(200, { tamam: true, sayi: temiz.length, atlanan: l.length - temiz.length });
+      }
+    }
     if (yol === '/gizli/digiturk') {
       if (ben.rol !== 'yonetici' || this.grup !== ANA) throw new Hata(403, 'Yalnız ana evin yöneticisi');
       if (m === 'PUT') { this.digiturkKaydet((await this.govde(request)).pem); return yanit(200, { tamam: true }); }

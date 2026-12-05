@@ -40,6 +40,7 @@ small{color:var(--muted)}
 <form id="f"><input id="ad" placeholder="İsim" required maxlength="40" aria-label="İsim">
 <input id="url" type="url" placeholder="https://…/yayin.m3u8" required aria-label="Yayın adresi" autocapitalize="off" autocorrect="off">
 <button class="ana">Kaydet</button>
+<button type="button" id="bVarsayilan" hidden>Bu listeyi herkese varsayılan yap</button>
 <small>Sürüm 6 · https ile başlayan .m3u8 veya .mp4 adresi. Canvas açıkken ses yoktur.</small><small id="esit" role="status"></small></form>
 </main>
 <script>
@@ -53,13 +54,28 @@ const H=()=>window.hesap&&hesap.oturumVar()?hesap:null;
 const esitYazi=t=>{$('esit').textContent=t};
 function kaydet(){yaz('aksi-yayinlar',liste);const h=H();if(!h)return esitYazi('Liste yalnız bu cihazda. Eşitlemek için Aksi\'de giriş yap.');
   h.kisisel.ayarla({yayinlar:liste}).then(a=>esitYazi(a&&a.cevrimdisi?'Çevrimdışı: bağlanınca eşitlenecek.':'Liste hesabınla eşitlendi.')).catch(()=>esitYazi('Eşitlenemedi, sonra yeniden denenecek.'))}
+/* Temel liste: Aksi yöneticisinin paylaştığı yayınlar herkese bir kez eklenir; silinen geri gelmez (yayinBaz). */
+async function api(m,yol,b){const h=H();let t='';try{t=localStorage.getItem(h.oturumAnahtari)||''}catch(e){}
+  const r=await fetch(h.SUNUCU+yol,{method:m,headers:Object.assign({Authorization:'Bearer '+t},b?{'Content-Type':'application/json'}:{}),body:b?JSON.stringify(b):undefined,cache:'no-store'});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.hata||'Hata '+r.status);return j}
+async function bazEkle(veri){const h=H();if(!h)return;let d;try{d=await api('GET','/varsayilan-yayinlar')}catch(e){return}
+  const alindi=Array.isArray(veri&&veri.yayinBaz)?veri.yayinBaz.slice():[];let degisti=false;
+  for(const y of d.yayinlar||[]){if(alindi.includes(y.url))continue;alindi.push(y.url);degisti=true;
+    if(!liste.some(x=>x.url===y.url)){let ad=y.ad;while(liste.some(x=>x.ad===ad))ad+=' ·';liste.push({ad,url:y.url})}}
+  if(!degisti)return;yaz('aksi-yayinlar',liste);ciz();
+  h.kisisel.ayarla({yayinlar:liste,yayinBaz:alindi}).catch(()=>{})}
+function varsayilanDugme(){const h=H(),b=$('bVarsayilan');const k=h&&h.kullanici&&h.kullanici();
+  b.hidden=!(h&&h.anaEv&&h.anaEv()&&k&&k.rol==='yonetici');
+  b.onclick=async()=>{const sifreli=liste.filter(y=>{try{const u=new URL(y.url);return !!(u.username||u.password)}catch(e){return true}}).length;
+    if(!confirm(`${liste.length-sifreli} yayın tüm evlere temel liste olarak eklenecek.`+(sifreli?` ${sifreli} şifreli adres paylaşılmayacak.`:'')+' Devam?'))return;
+    try{const r=await api('PUT','/varsayilan-yayinlar',{yayinlar:liste});esitYazi(`${r.sayi} yayın herkese eklendi`+(r.atlanan?`, ${r.atlanan} atlandı.`:'.'))}catch(e){esitYazi('Paylaşılamadı: '+e.message)}}}
 async function esitle(){const h=H();if(!h)return esitYazi('Liste yalnız bu cihazda. Eşitlemek için Aksi\'de giriş yap.');
   try{const a=await h.kisisel.esitle(),uzak=a&&a.veri&&a.veri.yayinlar;if(a.cevrimdisi)return esitYazi('Çevrimdışı: bu cihazdaki liste gösteriliyor.');
     if(!oku('aksi-yayin-esit',false)){const yeni=(uzak||[]).concat(liste.filter(y=>!(uzak||[]).some(u=>u.ad===y.ad)));liste=yeni;yaz('aksi-yayin-esit',true);if(yeni.length)kaydet()}
     else if(Array.isArray(uzak)){liste=uzak;yaz('aksi-yayinlar',liste)}else if(liste.length)kaydet();
     if(secili)secili=liste.find(y=>y.ad===secili.ad&&y.url===secili.url)||secili;
     else{secili=liste.find(y=>y.ad===oku('aksi-yayin-son',''))||null;if(secili)oynat()}
-    ciz();esitYazi('Liste hesabınla eşitlendi.')}catch(e){esitYazi('Eşitlenemedi: '+(e.message||'bağlantı hatası'))}}
+    ciz();esitYazi('Liste hesabınla eşitlendi.');await bazEkle(a.veri)}catch(e){esitYazi('Eşitlenemedi: '+(e.message||'bağlantı hatası'))}}
 const ekran=$('ekran'),mesaj=t=>{$('yazi').textContent=t;$('yazi').hidden=!t};
 function dur(){no++;if(kc){kc.dur();kc=null}if(hls){hls.destroy();hls=null}if(vid){vid.pause();vid.removeAttribute('src');vid.load();vid.remove();vid=null}iz=null;ekran.style.aspectRatio='';ekran.style.removeProperty('--ar')}
 function oran(w,h){if(w&&h){ekran.style.aspectRatio=w+'/'+h;ekran.style.setProperty('--ar',w/h);ekran.style.width='min(100%,'+(70*w/h)+'vh)'}}
@@ -110,6 +126,6 @@ $('sahne').addEventListener('dblclick',e=>{if(!e.target.closest('#ekran,body.tam
 document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement)yerli=true;else if(yerli){yerli=false;tam(false)}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')tam(false)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)dur();else{if(secili)oynat();esitle()}});
-secili=liste.find(y=>y.ad===oku('aksi-yayin-son',''))||null;ciz();dugme();if(secili)oynat();esitle();
+secili=liste.find(y=>y.ad===oku('aksi-yayin-son',''))||null;ciz();dugme();if(secili)oynat();esitle();varsayilanDugme();
 });
 </script></body></html>
