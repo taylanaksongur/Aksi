@@ -17,6 +17,7 @@
 <main>
   <div class="sira" style="justify-content:space-between;margin:0"><h1>Ev</h1>
     <div class="sira" style="margin:0"><button class="ikincil" id="mod">3B</button><button class="ikincil" id="kam" aria-label="Kameralar">📷</button><a class="btn ikincil" id="ayar" href="kurulum.html" aria-label="Ayarlar">⚙︎</a></div></div>
+  <div id="ornek" class="kart" hidden></div>
   <div class="sekmeler" id="katlar"></div>
   <div id="gorunum"></div>
   <p class="not" id="durum"></p>
@@ -29,7 +30,20 @@
 'use strict';
 const E = aksiEv, $ = s => document.querySelector(s);
 const MODLAR = ['plan', '3b', 'liste'], MOD_AD = { plan: 'Plan', '3b': '3B', liste: 'Liste' };
-let plan = null, cihazlar = [], katNo = 0, mod = 'plan', kameraModu = false, ben = null;
+let plan = null, cihazlar = [], katNo = 0, mod = 'plan', kameraModu = false, ben = null, ornek = false;
+
+/* Örnek ev: kurulum yapılmadan denemek için. Dokunuşlar yalnız bu ekranda değişir, hiçbir cihaza gitmez. */
+const ORNEK_PLAN = { katlar: [
+  { ad: 'Zemin kat', odalar: [{ ad: 'Salon', x: 1, y: 1, w: 11, h: 8 }, { ad: 'Mutfak', x: 12, y: 1, w: 7, h: 8 }, { ad: 'Antre', x: 19, y: 1, w: 4, h: 8 }, { ad: 'Bahçe', x: 1, y: 9, w: 22, h: 5 }] },
+  { ad: '1. kat', odalar: [{ ad: 'Yatak odası', x: 1, y: 1, w: 9, h: 8 }, { ad: 'Çocuk odası', x: 10, y: 1, w: 8, h: 8 }, { ad: 'Banyo', x: 18, y: 1, w: 5, h: 8 }] }],
+  cihazlar: { o1: { kat: 0, x: 4, y: 4 }, o2: { kat: 0, x: 9, y: 6 }, o3: { kat: 0, x: 15, y: 4 }, o4: { kat: 0, x: 21, y: 5 }, o5: { kat: 0, x: 7, y: 11.5 }, 'lg:ornek': { kat: 0, x: 6, y: 2.2 },
+    o6: { kat: 0, x: 11, y: 3 }, o7: { kat: 1, x: 5, y: 4 }, o8: { kat: 1, x: 14, y: 5 }, o9: { kat: 1, x: 20, y: 4 } } };
+const ORNEK_CIHAZ = [
+  { id: 'o1', ad: 'Salon avize', tur: 'light', acik: true }, { id: 'o2', ad: 'Lambader', tur: 'light', acik: false },
+  { id: 'o3', ad: 'Tezgah ışığı', tur: 'light', acik: false }, { id: 'o4', ad: 'Antre sensörü', tur: 'motionSensor', hareket: false, sonHareket: Date.now() - 12 * 60e3 },
+  { id: 'o5', ad: 'Bahçe aydınlatma', tur: 'switch', acik: false }, { id: 'lg:ornek', ad: 'Salon TV', tur: 'tv', acik: false },
+  { id: 'o6', ad: 'Termostat', tur: 'thermostat', sicaklik: 22.5, nem: 45 }, { id: 'o7', ad: 'Yatak odası ışığı', tur: 'light', acik: false },
+  { id: 'o8', ad: 'Gece lambası', tur: 'light', acik: true }, { id: 'o9', ad: 'Banyo ışığı', tur: 'light', acik: false }];
 if (!E.oturumVar()) location.replace('kurulum.html');
 addEventListener('aksi-cikis', () => location.replace('kurulum.html'));
 try { mod = MODLAR.includes(localStorage.getItem('aksi-ev-mod')) ? localStorage.getItem('aksi-ev-mod') : 'plan'; } catch { }
@@ -147,6 +161,7 @@ const uc = (() => {
 
 /* ---------- Dokunma: ışık/priz aç-kapa, TV kumanda ---------- */
 async function komut(c, govde) {
+  if (ornek) { if (typeof govde.acik === 'boolean') { c.acik = govde.acik; ciz(); } return true; }
   try { await E.istek('POST', '/kopru/ihost/cihaz/' + encodeURIComponent(c.id), govde); $('#hata').textContent = ''; return true; }
   catch (err) { $('#hata').textContent = err.message; return false; }
 }
@@ -173,6 +188,7 @@ function kumandaAc(c) {
 }
 
 async function tazele() {
+  if (ornek) return ciz();
   try { cihazlar = (await E.istek('GET', '/kopru/ihost/cihazlar')).cihazlar || []; $('#durum').textContent = ''; }
   catch (e) { $('#durum').textContent = e.message; }
   ciz();
@@ -194,7 +210,7 @@ $('#kam').onclick = async () => {
   kameraModu = !kameraModu; if (!kameraModu) { $('#gorunum').innerHTML = ''; return ciz(); }
   $('#katlar').innerHTML = ''; $('#gorunum').innerHTML = '<p class="not">Kameralar yükleniyor…</p>';
   try {
-    const l = (await E.kamera('/cams')).cams;
+    const l = ornek ? [] : (await E.kamera('/cams')).cams;
     $('#gorunum').innerHTML = l.length ? l.map(c => `<div class="kart"><h2>${E.esc(c.name)} ${c.online ? '' : '<span class="not">(çevrimdışı)</span>'}</h2>
       <video playsinline muted controls style="width:100%;border-radius:12px;background:#000;aspect-ratio:16/9" data-kam="${E.esc(c.id)}"></video></div>`).join('')
       : '<p class="not">Kamera yok. Ayarlar → Kameralar bölümünden ekleyebilirsin.</p>';
@@ -213,7 +229,12 @@ async function oynat(v) {
   try {
     ben = (await hesap.ben()).kullanici;
     plan = (await E.istek('GET', '/ayarlar/ortak/plan')).veri;
-    if (!plan || !plan.katlar) return location.replace('kurulum.html');
+    if (!plan || !(plan.katlar || []).some(k => (k.odalar || []).length)) {   // ev henüz kurulmadı: örnek evle dene
+      ornek = true; plan = ORNEK_PLAN; cihazlar = ORNEK_CIHAZ;
+      $('#ornek').hidden = false;
+      $('#ornek').innerHTML = `<h2>Örnek ev</h2><p class="not">Bu ekran denemek için. Işıklara dokun, 3B ve liste görünümüne geç, TV'ye dokunup kumandayı aç. Hiçbir gerçek cihaz çalışmaz.</p>`
+        + (ben.rol === 'yonetici' ? `<div class="sira"><a class="btn" href="kurulum.html">Kendi evimi kur</a></div>` : `<p class="not">Evin yöneticisi kurulumu bitirince kendi evin burada görünür.</p>`);
+    }
     if (ben.rol !== 'yonetici') $('#ayar').hidden = true;
     ciz(); await tazele();
     setInterval(() => { if (!document.hidden && !kameraModu && $('#kumanda').hidden) tazele(); }, 5000);

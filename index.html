@@ -1197,10 +1197,13 @@ function uygulamayiAc(k, onbellekten){
   $("card-boat").hidden = !gorunur.boat;
   if (window.hesap && !hesap.anaEv()) {   /* sihirbazla kurulan ev: genel panel, plan yoksa kurulum; teknesi yoksa tekne kartı gizli */
     $("ev-link").href = "ev-plan.html";
+    $("h-home").querySelector("small").textContent = "Ev paneli";
+    $("h-boat").querySelector("small").textContent = "Örnek tekne";
     hesap.ortak.oku("plan").then(o => {
       const p = o && o.veri;
-      if (!p || !p.kurulumBitti) $("ev-link").href = yon ? "kurulum.html" : "ev-plan.html";
-      if (!(p && p.tekne && p.tekne.ad)) { gorunur.boat = false; $("card-boat").hidden = true; $("ana").classList.toggle("tek", gorunur.home !== gorunur.boat); }
+      // Kurulum bitmeden ev paneli örnek evle açılır (deneme); tekne kartı ancak kurulum bitip tekne girilmediyse gizlenir
+      if (p && p.tekne && p.tekne.ad) $("h-boat").querySelector("small").textContent = p.tekne.ad;
+      if (p && p.kurulumBitti && !(p.tekne && p.tekne.ad)) { gorunur.boat = false; $("card-boat").hidden = true; $("ana").classList.toggle("tek", gorunur.home !== gorunur.boat); }
     }).catch(() => {});
   }
   evYenile();

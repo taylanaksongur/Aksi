@@ -30,7 +30,9 @@ function adimCiz() {
 }
 function git(n) { adim = n; clearInterval(yoklama); hata(''); adimCiz(); [hesapEkrani, ihostEkrani, digerEkrani, planEkrani, cihazEkrani, kameraEkrani, tekneEkrani, aileEkrani, bittiEkrani][n](); scrollTo(0, 0); }
 function ileriGeri(geri, ileri, ileriYazi = 'İleri') {
-  return `<div class="sira">${geri ? `<button class="ikincil" onclick="git(${adim - 1})">Geri</button>` : ''}<button id="ileri" onclick="${ileri}">${ileriYazi}</button></div>`;
+  const gec = [A.ihost, A.diger, A.plan, A.cihaz, A.kamera].includes(adim) ? `<button class="ikincil" onclick="git(${adim + 1})">Bu adımı geç</button>` : '';
+  return `<div class="sira">${geri ? `<button class="ikincil" onclick="git(${adim - 1})">Geri</button>` : ''}${gec}<button id="ileri" onclick="${ileri}">${ileriYazi}</button></div>
+    <div class="sira"><a class="btn ikincil" href="./">Sonra devam et (ana sayfa)</a></div>`;
 }
 async function islem(btn, f) {
   hata(''); if (btn) btn.disabled = true;
@@ -50,7 +52,7 @@ function hesapEkrani() {
   if (E.oturumVar()) return baslat();
   const [g, d] = davetKodu.split('.');
   if (g && d) {
-    ekran.innerHTML = `<div class="kart"><h2>Hoş geldin</h2><p class="not">Evin için yönetici hesabını oluştur. Bu hesapla ev ve tekne ayarlarını yaparsın, aileni eklersin.</p>
+    ekran.innerHTML = `<div class="kart"><h2>Hoş geldin</h2><p class="not">Evin için yönetici hesabını oluştur. Hesabı açınca Aksi'yi örnek bir evle hemen deneyebilirsin; kendi evini (iHost, plan, kameralar) hazır olduğunda menü → <b>Ev kurulumu</b>'ndan kurarsın.</p>
       <label>Adın</label><input id="ad" autocomplete="name">
       <label>Kullanıcı adı (giriş için)</label><input id="ku" autocapitalize="none" autocomplete="username" placeholder="ör. ahmet">
       <label>Şifre (en az 8 karakter)</label><input id="si" type="password" autocomplete="new-password">
@@ -58,7 +60,8 @@ function hesapEkrani() {
     $('#olustur').onclick = e => islem(e.target, async () => {
       E.oturumAc(await E.istek('POST', '/kurulum', { grup: g, davet: d, ad: $('#ad').value, kullanici: $('#ku').value, sifre: $('#si').value }));
       history.replaceState(null, '', location.pathname + location.search);
-      await baslat();
+      await hesap.ben().catch(() => {});
+      location.replace('./');   // önce dene: ana sayfa açılır, ev paneli kurulum bitene kadar örnek evle gelir
     });
   } else {
     ekran.innerHTML = `<div class="kart"><h2>Giriş</h2>
