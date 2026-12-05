@@ -193,6 +193,14 @@ export class HesapDeposu extends DurableObject {
       throw new Hata(409, 'Bu kullanıcı adı alınmış, başka bir ad seç');
   }
 
+  digiturkKaydet(pem) {
+    pem = String(pem || '');
+    if (pem.length > 20000 || !/-----BEGIN CERTIFICATE-----/.test(pem) || !/-----BEGIN (?:RSA |EC )?PRIVATE KEY-----/.test(pem)) throw new Hata(400, 'Sertifika paketi geçersiz');
+    this.sql.exec("INSERT OR REPLACE INTO gizli (ad, veri, guncelleme) VALUES ('digiturk', ?, ?)", JSON.stringify({ pem }), Date.now());
+  }
+  // Yalnız yeni evlerin kurulumunda (RPC): ana evin paylaştığı Digiturk sertifikası
+  anaDigiturk() { const g = this.sql.exec("SELECT veri FROM gizli WHERE ad = 'digiturk'").toArray()[0]; return g ? JSON.parse(g.veri).pem : null; }
+
   // Kamera servisinin iç kapısı (IcKamera) çağırır: evin Imou bilgileri ve kamera listesi.
   icKamera() {
     const g = this.sql.exec("SELECT veri FROM gizli WHERE ad = 'imou'").toArray()[0];
@@ -279,6 +287,15 @@ export class HesapDeposu extends DurableObject {
 
     // Ev köprüsü (iHost) kendi tünel adresini bildirir. İlk kayıt anahtarı sabitler; sonrakiler aynı anahtarla gelmeli.
     if (yol === '/kopru/kayit' && m === 'POST') return this.kopruKayit(await this.govde(request));
+    // Ana evin iHost köprüsü Digiturk sertifikasını bildirir (köprü anahtarıyla); yeni evlerin kurulumunda onların köprüsüne aktarılır.
+    if (yol === '/kopru/digiturk-sertifika' && m === 'POST') {
+      if (this.grup !== ANA) throw new Hata(403, 'Yasak');
+      const b = await this.govde(request);
+      const ozet = hex(await crypto.subtle.digest('SHA-256', enc.encode('kopru:' + String(b.anahtar || ''))));
+      const k = this.sql.exec("SELECT anahtar_ozet FROM kopruler WHERE ad = 'ihost'").toArray()[0];
+      if (!k || k.anahtar_ozet !== ozet) throw new Hata(403, 'Köprü anahtarı uyuşmuyor');
+      this.digiturkKaydet(b.pem); return yanit(200, { tamam: true });
+    }
 
     const oturum = await this.oturumAl(request);
     const ben = oturum.kullanici;
@@ -304,6 +321,23 @@ export class HesapDeposu extends DurableObject {
       return yanit(201, { grup, davet, bitis, kod: grup + '.' + davet });
     }
     // Gizli bilgiler (ör. Imou appId/secret): yalnız yönetici yazar; geri okunurken gizli kısım dönmez.
+    if (yol === '/gizli/digiturk') {
+      if (ben.rol !== 'yonetici' || this.grup !== ANA) throw new Hata(403, 'Yalnız ana evin yöneticisi');
+      if (m === 'PUT') { this.digiturkKaydet((await this.govde(request)).pem); return yanit(200, { tamam: true }); }
+      if (m === 'DELETE') { this.sql.exec("DELETE FROM gizli WHERE ad = 'digiturk'"); return yanit(200, { tamam: true }); }
+      const g = this.sql.exec("SELECT guncelleme FROM gizli WHERE ad = 'digiturk'").toArray()[0];
+      return yanit(200, g ? { var: true, guncelleme: g.guncelleme } : { var: false });
+    }
+    // Yeni ev: Digiturk'ü kendi köprüsüne kurar. Sertifika tarayıcıya hiç gelmez, doğrudan evin köprüsüne gider.
+    if (yol === '/digiturk-kur' && m === 'POST') {
+      if (ben.rol !== 'yonetici') throw new Hata(403, 'Yalnız yönetici');
+      const ip = String((await this.govde(request)).ip || '').trim();
+      if (!/^(\d{1,3}\.){3}\d{1,3}$/.test(ip)) throw new Hata(400, 'Geçerli bir IP adresi yaz (ör. 192.168.1.60)');
+      const pem = this.grup === ANA ? this.anaDigiturk() : await this.env.HESAP.get(this.env.HESAP.idFromName(ANA)).anaDigiturk();
+      if (!pem) throw new Hata(409, 'Digiturk sertifikası henüz hazır değil; Aksi yöneticisine haber ver');
+      const ic = new Request(request.url, { method: 'POST', headers: { Authorization: request.headers.get('Authorization') || '' }, body: JSON.stringify({ ip, pem, ad: 'Digiturk' }) });
+      return this.kopruIlet(ic, 'ihost', '/digiturk/giris', ben, 'POST');
+    }
     const gz = yol.match(/^\/gizli\/(imou)$/);
     if (gz) {
       if (ben.rol !== 'yonetici') throw new Hata(403, 'Yalnız yönetici');

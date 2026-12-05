@@ -88,7 +88,27 @@ function anaEkran() {
   adimCiz(); $('#adimlar').innerHTML = '';
   ekran.innerHTML = `<div class="kart"><h2>Yeni ev daveti</h2>
     <p class="not">Bir link oluşturur. Arkadaşın linki açıp kendi hesabını, iHost'unu, ev planını ve teknesini kendisi kurar. Link 7 gün geçerli, bir kez kullanılır. Onun evini sen göremezsin.</p>
-    <div class="sira"><button id="davet">Davet linki oluştur</button></div><div id="link"></div></div>`;
+    <div class="sira"><button id="davet">Davet linki oluştur</button></div><div id="link"></div></div>
+    <div class="kart"><h2>Arkadaşlar için Digiturk</h2><p class="not">Arkadaşların Digiturk kutusunu kurarken senin köpründeki sertifika kullanılır; onlara gösterilmez, doğrudan kendi köprülerine gider.</p>
+    <div id="dtDurum" class="not">Kontrol ediliyor…</div>
+    <div class="sira"><button class="ikincil" id="kopruYb">Köprümü yeniden başlat</button><span class="not" id="ybDurum"></span></div>
+    <details class="not"><summary>Elle yapıştır</summary><textarea id="dtP" rows="4" spellcheck="false" style="width:100%;margin-top:8px;border-radius:12px;border:1px solid var(--line);background:var(--panel-2);color:var(--fg);font:12px ui-monospace,monospace;padding:10px"></textarea>
+    <div class="sira"><button class="ikincil" id="dtYapistir">Kaydet</button></div></details></div>`;
+  const dtDurum = async () => {
+    const g = await E.istek('GET', '/gizli/digiturk').catch(() => ({}));
+    $('#dtDurum').innerHTML = g.var ? `<span class="tamam">✓ Hazır (${new Date(g.guncelleme).toLocaleString('tr-TR')})</span>`
+      : 'Henüz yok. Köprün yeni sürümle açılınca kendiliğinden gönderir: aşağıdan yeniden başlat ya da iHost Docker ekranından konteyneri yeniden başlat.';
+    return g.var;
+  };
+  dtDurum();
+  $('#kopruYb').onclick = e => islem(e.target, async () => {
+    try { await E.istek('POST', '/kopru/ihost/yeniden-baslat'); }
+    catch (err) { if (err.durum === 404) throw new Error('Köprün henüz eski sürümde; bir kez iHost Docker ekranından konteyneri yeniden başlat.'); throw err; }
+    $('#ybDurum').textContent = 'Yeniden başlıyor (1 dk kadar)…';
+    for (let i = 0; i < 12; i++) { await new Promise(r => setTimeout(r, 10000)); if (await dtDurum()) { $('#ybDurum').textContent = ''; return; } }
+    $('#ybDurum').textContent = 'Köprü açıldı ama sertifika gelmedi; ev panelinde Digiturk kurulu mu?';
+  });
+  $('#dtYapistir').onclick = e => islem(e.target, async () => { await E.istek('PUT', '/gizli/digiturk', { pem: $('#dtP').value.trim() }); $('#dtP').value = ''; await dtDurum(); });
   $('#davet').onclick = e => islem(e.target, async () => {
     const r = await E.istek('POST', '/gruplar');
     const url = location.origin + location.pathname + location.search + '#davet=' + r.kod;
@@ -158,11 +178,17 @@ function digerEkrani() {
       `<label>E-posta</label><input id="csE" type="email" autocomplete="off"><label>Şifre</label><input id="csS" type="password" autocomplete="off">`)
     + kutu('lg', 'LG TV (webOS)', 'TV açıkken bağlan; TV ekranında çıkan izin sorusunu kabul et. IP adresini TV ayarları → Ağ bölümünde görürsün.',
       `<label>TV'nin IP adresi</label><input id="lgI" inputmode="decimal" placeholder="192.168.1.50"><label>MAC adresi (TV'yi uzaktan açmak için, isteğe bağlı)</label><input id="lgM" placeholder="90:7A:BE:..."><label>Ad</label><input id="lgA" value="Salon TV">`)
-    + `<div class="kart"><h2>Digiturk kutusu</h2><p class="not">Kutunun IP adresini (kutu menüsü → Ayarlar → Ağ) ve sertifika paketini yapıştır, Kaydet'e bas. Sonra Eşleştir'e bas ve TV'de çıkan onayı kabul et. Sertifika paketini Aksi yöneticisinden iste; yalnız evindeki köprüde saklanır.</p>
+    + `<div class="kart"><h2>Digiturk kutusu</h2><p class="not">Kutunun IP adresini yaz (kutu menüsü → Ayarlar → Ağ), <b>Kur</b>'a bas. Sonra <b>Eşleştir</b>'e bas ve TV'de çıkan onayı kabul et.</p>
       <label>Kutunun IP adresi</label><input id="dtI" inputmode="decimal" placeholder="192.168.1.60">
-      <label>Sertifika paketi</label><textarea id="dtP" rows="4" spellcheck="false" autocomplete="off" style="width:100%;border-radius:12px;border:1px solid var(--line);background:var(--panel-2);color:var(--fg);font:12px ui-monospace,monospace;padding:10px" placeholder="-----BEGIN CERTIFICATE----- … -----END PRIVATE KEY-----"></textarea>
-      <div class="sira"><button class="ikincil" id="dtKaydet">Kaydet</button><button class="ikincil" id="dtEsle">Eşleştir</button><span class="not" id="dtDurum"></span></div></div>`
+      <div class="sira"><button class="ikincil" id="dtKur">Kur</button><button class="ikincil" id="dtEsle">Eşleştir</button><span class="not" id="dtDurum"></span></div>
+      <details class="not" style="margin-top:10px"><summary>Kendi sertifika paketim var</summary>
+      <textarea id="dtP" rows="4" spellcheck="false" autocomplete="off" style="width:100%;margin-top:8px;border-radius:12px;border:1px solid var(--line);background:var(--panel-2);color:var(--fg);font:12px ui-monospace,monospace;padding:10px" placeholder="-----BEGIN CERTIFICATE----- … -----END PRIVATE KEY-----"></textarea>
+      <div class="sira"><button class="ikincil" id="dtKaydet">Bu paketle kur</button></div></details></div>`
     + ileriGeri(true, 'git(A.plan)');
+  $('#dtKur').onclick = e => islem(e.target, async () => {
+    const r = await E.istek('POST', '/digiturk-kur', { ip: $('#dtI').value.trim() });
+    $('#dtDurum').innerHTML = r.kurulu ? '<span class="tamam">✓ Kuruldu, şimdi Eşleştir</span>' : E.esc(r.uyari || 'Kaydedildi');
+  });
   $('#dtKaydet').onclick = e => islem(e.target, async () => {
     const r = await E.istek('POST', '/kopru/ihost/digiturk/giris', { ip: $('#dtI').value.trim(), pem: $('#dtP').value.trim() || undefined, ad: 'Digiturk' });
     $('#dtP').value = ''; $('#dtDurum').innerHTML = r.kurulu ? '<span class="tamam">✓ Kaydedildi, şimdi Eşleştir</span>' : E.esc(r.uyari || 'IP kaydedildi');
