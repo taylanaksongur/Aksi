@@ -42,14 +42,14 @@ small{color:var(--muted)}
 <input id="url" type="url" placeholder="https://…/yayin.m3u8" required aria-label="Yayın adresi" autocapitalize="off" autocorrect="off">
 <button class="ana">Kaydet</button>
 <button type="button" id="bVarsayilan" hidden>Bu listeyi herkese varsayılan yap</button>
-<small>Sürüm 7 · https ile başlayan .m3u8 veya .mp4 adresi. Canvas'ta ses yalnız canlı (.m3u8) yayında.</small><small id="esit" role="status"></small></form>
+<small>Sürüm 8 · https ile başlayan .m3u8, .mp4 ya da YouTube adresi (YouTube ev bilgisayarı açıkken Canvas'ta açılır). Canvas'ta ses yalnız canlı (.m3u8) yayında.</small><small id="esit" role="status"></small></form>
 </main>
 <script>
 addEventListener('DOMContentLoaded',()=>{
 const $=id=>document.getElementById(id);
 const oku=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
 const yaz=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-let liste=oku('aksi-yayinlar',[]),A=Object.assign({canvas:true,tani:true,ses:true,sesSev:100},oku('aksi-yayin-ayar',{})),secili=null,kc=null,hls=null,vid=null,iz=null,no=0;
+let liste=oku('aksi-yayinlar',[]),A=Object.assign({canvas:true,tani:true,ses:true,sesSev:100},oku('aksi-yayin-ayar',{})),secili=null,ifr=null,kc=null,hls=null,vid=null,iz=null,no=0;
 /* liste hesabın kişisel ayarında da durur: aynı kullanıcıyla her cihazda aynı */
 const H=()=>window.hesap&&hesap.oturumVar()?hesap:null;
 const esitYazi=t=>{$('esit').textContent=t};
@@ -78,14 +78,27 @@ async function esitle(){const h=H();if(!h)return esitYazi('Liste yalnız bu ciha
     else{secili=liste.find(y=>y.ad===oku('aksi-yayin-son',''))||null;if(secili)oynat()}
     ciz();esitYazi('Liste hesabınla eşitlendi.');await bazEkle(a.veri)}catch(e){esitYazi('Eşitlenemedi: '+(e.message||'bağlantı hatası'))}}
 const ekran=$('ekran'),mesaj=t=>{$('yazi').textContent=t;$('yazi').hidden=!t};
-function dur(){no++;if(kc){kc.dur();kc=null}if(hls){hls.destroy();hls=null}if(vid){vid.pause();vid.removeAttribute('src');vid.load();vid.remove();vid=null}iz=null;ekran.style.aspectRatio='';ekran.style.removeProperty('--ar')}
+function dur(){no++;if(ifr){ifr.remove();ifr=null}if(kc){kc.dur();kc=null}if(hls){hls.destroy();hls=null}if(vid){vid.pause();vid.removeAttribute('src');vid.load();vid.remove();vid=null}iz=null;ekran.style.aspectRatio='';ekran.style.removeProperty('--ar')}
 function oran(w,h){if(w&&h){ekran.style.aspectRatio=w+'/'+h;ekran.style.setProperty('--ar',w/h);ekran.style.width='min(100%,'+(70*w/h)+'vh)'}}
 function dugme(){const c=A.canvas&&!!(window.KameraCanvas&&KameraCanvas.destek());
   $('bCanvas').setAttribute('aria-pressed',c);$('bTani').setAttribute('aria-pressed',c&&A.tani);$('bGuclu').hidden=!(c&&A.tani);$('bGuclu').setAttribute('aria-pressed',!!A.guclu);$('bSes').hidden=!(vid||kc&&kc.bilgi.ses);$('bSes').textContent=(vid?!vid.muted:kc&&kc.sesCalisiyor?.())?'Sesi kapat':'Ses aç';
   $('sesSevK').hidden=!(kc&&kc.bilgi.ses&&kc.sesCalisiyor());$('sesSev').value=A.sesSev}
+/* YouTube: ev bilgisayarındaki aracı (yayin.aksi.systems) yayını .m3u8'e çevirir; ulaşılamazsa YouTube oynatıcısı (Canvas yok) */
+const YT=/^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//i,ARACI='https://yayin.aksi.systems',KAPALI='Ev bilgisayarına ulaşılamadı (kapalı olabilir).';
+function ytId(u){let id='';try{const x=new URL(u);id=/youtu\.be$/i.test(x.hostname)?x.pathname.slice(1,12):x.searchParams.get('v')||(x.pathname.match(/^\/(?:live|shorts|embed)\/([\w-]{11})/)||[])[1]||''}catch(e){}return/^[\w-]{11}$/.test(id)?id:''}
+async function ytCoz(url){const h=H();if(!h)throw new Error('YouTube için Aksi\'de giriş yap.');let r;
+  try{r=await fetch(ARACI+'/ac?u='+encodeURIComponent(url),{headers:{Authorization:'Bearer '+(localStorage.getItem(h.oturumAnahtari)||'')},signal:AbortSignal.timeout(60000)})}catch(e){throw new Error(KAPALI)}
+  const j=await r.json().catch(()=>null);if(r.ok&&j&&j.url)return ARACI+j.url;throw new Error(j&&j.hata?j.hata+'.':KAPALI)}
+function ytGom(url,not){dur();const id=ytId(url);mesaj(id?'':not+' YouTube\'da aç.');if(!id)return;
+  ifr=document.createElement('iframe');Object.assign(ifr,{src:'https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1&playsinline=1',allow:'autoplay; fullscreen; picture-in-picture',title:'YouTube'});
+  ifr.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0';ekran.prepend(ifr);oran(16,9);gecici(not);dugme()}
 function oynat(){if(!secili)return;dur();const benim=no,url=secili.url;mesaj('Bağlanıyor…');
+  if(YT.test(url)){mesaj('Ev bilgisayarı YouTube yayınını hazırlıyor… (10–20 sn)');
+    ytCoz(url).then(m=>{if(benim===no)ac(m,benim,true)},e=>{if(benim===no)ytGom(url,e.message+' YouTube oynatıcısıyla açıldı; Canvas ve tanıma yok.')});dugme();return}
+  ac(url,benim,!/\.(mp4|mov|webm)(\?|$)/i.test(url))}
+function ac(url,benim,canli){
   if(A.canvas&&window.KameraCanvas&&KameraCanvas.destek()){
-    kc=KameraCanvas.ac({url,kap:ekran,canli:!/\.(mp4|mov|webm)(\?|$)/i.test(url),ses:true,sesAcik:A.ses,sesSeviye:A.sesSev/100,
+    kc=KameraCanvas.ac({url,kap:ekran,canli,ses:true,sesAcik:A.ses,sesSeviye:A.sesSev/100,
       ciz:(g,W,H)=>{if(A.tani&&window.AksiTanima)(iz||(iz=A.guclu?AksiTanima.izleGuclu(m=>{if(m.hata)mesaj('Güçlü model çalışmadı: '+m.hata)}):AksiTanima.izle(()=>mesaj('Tanıma modeli yüklenemedi')))).ciz(g,W,H)},
       durum:(t,b)=>{if(benim!==no)return;if(t==='oynuyor'){mesaj('');oran(b.w,b.h)}else if(t==='ses'){dugme();if(b.neden==='cozemiyor'&&A.ses&&!sesUyarildi){sesUyarildi=true;gecici('Bu cihaz yayının sesini çözemiyor; sesi duymak için Canvas\'ı kapat.')}}else if(t==='hata'){video(url,'Canvas açılamadı (sunucu izin vermiyor olabilir); normal görüntü, tanıma yok.')}}})}
   else video(url);
