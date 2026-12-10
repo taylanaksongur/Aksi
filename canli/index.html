@@ -36,7 +36,7 @@ small{color:var(--muted)}
 </head><body><main>
 <header><a class="geri" href="/Aksi/">‹ Aksi</a><h1>Canlı Yayın</h1></header>
 <div id="sahne"><div id="ekran"><div id="yazi">Aşağıdan bir yayın seç ya da yeni yayın ekle.</div></div>
-<div class="satir"><button type="button" id="bCanvas">Canvas</button><button type="button" id="bTani">Tanıma</button><button type="button" id="bGuclu">Güçlü</button><button type="button" id="bSes">Ses aç</button><label id="sesSevK" class="sev" hidden><span aria-hidden="true">🔊</span><input type="range" id="sesSev" min="0" max="100" step="5" aria-label="Ses seviyesi"></label><button type="button" id="bYol" hidden title="YouTube aracısına hesap servisi üzerinden ulaş (engelli ağlar için; günlük Cloudflare hakkından yer)">Şirket ağı</button><button type="button" id="bTam">Tam ekran</button></div></div>
+<div class="satir"><button type="button" id="bCanvas">Canvas</button><button type="button" id="bTani">Tanıma</button><button type="button" id="bGuclu">Güçlü</button><button type="button" id="bSes">Ses aç</button><label id="sesSevK" class="sev" hidden><span aria-hidden="true">🔊</span><input type="range" id="sesSev" min="0" max="100" step="5" aria-label="Ses seviyesi"></label><button type="button" id="bYol" hidden title="Engelli ağlarda YouTube aracısına hesap servisi üzerinden ulaş (günlük Cloudflare hakkından yer; ev ve tekne kameralarıyla ortak ayar)">Şirket ağı</button><button type="button" id="bTam">Tam ekran</button></div></div>
 <div class="satir"><button type="button" id="bSirala" aria-pressed="false">Sırala</button></div>
 <ul id="liste" aria-label="Kayıtlı yayınlar"></ul>
 <form id="f"><input id="ad" placeholder="İsim" required maxlength="40" aria-label="İsim">
@@ -88,7 +88,8 @@ function dugme(){const c=A.canvas&&!!(window.KameraCanvas&&KameraCanvas.destek()
 /* YouTube: ev bilgisayarındaki aracı (yayin.aksi.systems) yayını .m3u8'e çevirir; ulaşılamazsa YouTube oynatıcısı (Canvas yok) */
 const YT=/^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//i,ARACILAR=['https://yayin.aksi.systems','https://aksi-hesap.aksongur.workers.dev/yayin'],KAPALI='Ev bilgisayarına ulaşılamadı (kapalı olabilir).';
 /* ikinci yol (hesap servisi) Cloudflare günlük hakkını ev paneliyle paylaşır: yalnız bu cihazda düğmeyle açılır */
-let yolAcik=!!oku('aksi-yayin-yol',false);const kapaliMesaj=()=>KAPALI+(yolAcik?'':' Engelli bir ağdaysan «Şirket ağı» düğmesini aç.');
+/* ayar ev ve tekne panelindeki 'Şirket ağı' ile ortak (aksi-kamera-canvas.sirket) */
+const KC_AYAR='aksi-kamera-canvas';let yolAcik=!!(oku(KC_AYAR,{}).sirket??oku('aksi-yayin-yol',false));const kapaliMesaj=()=>KAPALI+(yolAcik?'':' Engelli bir ağdaysan «Şirket ağı» düğmesini aç.');
 function ytId(u){let id='';try{const x=new URL(u);id=/youtu\.be$/i.test(x.hostname)?x.pathname.slice(1,12):x.searchParams.get('v')||(x.pathname.match(/^\/(?:live|shorts|embed)\/([\w-]{11})/)||[])[1]||''}catch(e){}return/^[\w-]{11}$/.test(id)?id:''}
 /* önce doğrudan adres; ağ engelliyorsa (ör. şirket) hesap servisi üzerinden aynı aracı */
 let araci=null;async function araciSec(){if(araci)return araci;for(const b of yolAcik?ARACILAR:ARACILAR.slice(0,1)){try{const r=await fetch(b+'/durum',{signal:AbortSignal.timeout(4000)});if(r.ok&&(await r.json()).tamam)return araci=b}catch(e){}}throw new Error(kapaliMesaj())}
@@ -136,7 +137,7 @@ $('bCanvas').onclick=()=>{if(!window.KameraCanvas||!KameraCanvas.destek())return
 $('bTani').onclick=()=>{A.tani=!(A.tani&&A.canvas);const ac=A.tani&&!A.canvas;if(ac)A.canvas=true;iz=null;ayarYaz();if(ac)oynat()};
 $('bGuclu').onclick=()=>{A.guclu=!A.guclu;iz=null;mesaj('');ayarYaz()};
 $('bSes').onclick=()=>{A.ses=!(vid?!vid.muted:kc&&kc.sesCalisiyor?.());if(vid)vid.muted=!A.ses;if(kc)kc.ses?.(A.ses);ayarYaz()};
-$('bYol').onclick=()=>{yolAcik=!yolAcik;yaz('aksi-yayin-yol',yolAcik);araci=null;dugme();if(secili&&YT.test(secili.url))oynat()};
+$('bYol').onclick=()=>{yolAcik=!yolAcik;yaz(KC_AYAR,Object.assign(oku(KC_AYAR,{}),{sirket:yolAcik}));araci=null;dugme();if(secili&&YT.test(secili.url))oynat()};
 $('sesSev').oninput=e=>{A.sesSev=+e.target.value;if(kc)kc.sesSeviye?.(A.sesSev/100)};$('sesSev').onchange=()=>ayarYaz();
 let sesUyarildi=false,otoSus=false;
 function gecici(m){const n=no;mesaj(m);setTimeout(()=>{if(n===no)mesaj('')},5000)}

@@ -218,7 +218,9 @@ $('#kam').onclick = async () => {
   } catch (e) { $('#gorunum').innerHTML = `<p class="hata">${E.esc(e.message)}</p>`; }
 };
 async function oynat(v) {
-  const a = await E.kamera('/live?cam=' + encodeURIComponent(v.dataset.kam)), url = a.sd || a.hd;
+  /* Şirket ağı (Canlı yayın / tekne panelinde açılan cihaz ayarı): Imou yerine kamera servisi üzerinden */
+  let sirket = false; try { sirket = !!JSON.parse(localStorage.getItem('aksi-kamera-canvas') || '{}').sirket; } catch { }
+  const a = await E.kamera('/live?cam=' + encodeURIComponent(v.dataset.kam) + (sirket ? '&vekil=1' : '')), url = a.sd || a.hd;
   if (!url) throw new Error('Yayın adresi gelmedi');
   if (v.canPlayType('application/vnd.apple.mpegurl')) { v.src = url; return v.play().catch(() => { }); }
   hlsYuk = hlsYuk || new Promise((ok, red) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js'; sc.onload = ok; sc.onerror = () => red(new Error('Oynatıcı yüklenemedi')); document.head.appendChild(sc); });
