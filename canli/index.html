@@ -25,7 +25,7 @@ body.tam #sahne .satir button{opacity:.85}
 .satir{display:flex;gap:8px;flex-wrap:wrap}
 .sev{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:11px;border:1px solid var(--line);background:var(--p2)}.sev input{width:110px;min-height:44px;padding:0;border:0;background:none;accent-color:var(--acc)}
 #liste{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));list-style:none;padding:0}
-#liste li{display:flex;gap:4px}#liste .ac{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;justify-content:flex-start}#liste .sil{color:var(--bad);padding:0 12px}
+#liste li{display:flex;gap:4px}#liste .ac{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;justify-content:flex-start}#liste .sil{color:var(--bad);padding:0 12px}#liste .tas{color:inherit;padding:0 10px;min-width:44px;font-size:20px}#liste .tas:disabled{opacity:.35}
 form{display:grid;gap:8px;background:var(--p1);border:1px solid var(--line);border-radius:14px;padding:12px}
 input{min-height:44px;padding:0 12px;border-radius:11px;border:1px solid var(--line);background:var(--bg);color:inherit;font:16px inherit;width:100%}
 small{color:var(--muted)}
@@ -36,13 +36,14 @@ small{color:var(--muted)}
 </head><body><main>
 <header><a class="geri" href="/Aksi/">‹ Aksi</a><h1>Canlı Yayın</h1></header>
 <div id="sahne"><div id="ekran"><div id="yazi">Aşağıdan bir yayın seç ya da yeni yayın ekle.</div></div>
-<div class="satir"><button type="button" id="bCanvas">Canvas</button><button type="button" id="bTani">Tanıma</button><button type="button" id="bGuclu">Güçlü</button><button type="button" id="bSes">Ses aç</button><label id="sesSevK" class="sev" hidden><span aria-hidden="true">🔊</span><input type="range" id="sesSev" min="0" max="100" step="5" aria-label="Ses seviyesi"></label><button type="button" id="bTam">Tam ekran</button></div></div>
+<div class="satir"><button type="button" id="bCanvas">Canvas</button><button type="button" id="bTani">Tanıma</button><button type="button" id="bGuclu">Güçlü</button><button type="button" id="bSes">Ses aç</button><label id="sesSevK" class="sev" hidden><span aria-hidden="true">🔊</span><input type="range" id="sesSev" min="0" max="100" step="5" aria-label="Ses seviyesi"></label><button type="button" id="bYol" hidden title="YouTube aracısına hesap servisi üzerinden ulaş (engelli ağlar için; günlük Cloudflare hakkından yer)">Şirket ağı</button><button type="button" id="bTam">Tam ekran</button></div></div>
+<div class="satir"><button type="button" id="bSirala" aria-pressed="false">Sırala</button></div>
 <ul id="liste" aria-label="Kayıtlı yayınlar"></ul>
 <form id="f"><input id="ad" placeholder="İsim" required maxlength="40" aria-label="İsim">
 <input id="url" type="url" placeholder="https://…/yayin.m3u8" required aria-label="Yayın adresi" autocapitalize="off" autocorrect="off">
 <button class="ana">Kaydet</button>
 <button type="button" id="bVarsayilan" hidden>Bu listeyi herkese varsayılan yap</button>
-<small>Sürüm 9 · https ile başlayan .m3u8, .mp4 ya da YouTube adresi (YouTube ev bilgisayarı açıkken Canvas'ta açılır). Canvas'ta ses yalnız canlı (.m3u8) yayında.</small><small id="esit" role="status"></small></form>
+<small>Sürüm 10 · https ile başlayan .m3u8, .mp4 ya da YouTube adresi (YouTube ev bilgisayarı açıkken Canvas'ta açılır). Canvas'ta ses yalnız canlı (.m3u8) yayında.</small><small id="esit" role="status"></small></form>
 </main>
 <script>
 addEventListener('DOMContentLoaded',()=>{
@@ -82,15 +83,18 @@ function dur(){no++;if(ifr){ifr.remove();ifr=null}if(kc){kc.dur();kc=null}if(hls
 function oran(w,h){if(w&&h){ekran.style.aspectRatio=w+'/'+h;ekran.style.setProperty('--ar',w/h);ekran.style.width='min(100%,'+(70*w/h)+'vh)'}}
 function dugme(){const c=A.canvas&&!!(window.KameraCanvas&&KameraCanvas.destek());
   $('bCanvas').setAttribute('aria-pressed',c);$('bTani').setAttribute('aria-pressed',c&&A.tani);$('bGuclu').hidden=!(c&&A.tani);$('bGuclu').setAttribute('aria-pressed',!!A.guclu);$('bSes').hidden=!(vid||kc&&kc.bilgi.ses);$('bSes').textContent=(vid?!vid.muted:kc&&kc.sesCalisiyor?.())?'Sesi kapat':'Ses aç';
-  $('sesSevK').hidden=!(kc&&kc.bilgi.ses&&kc.sesCalisiyor());$('sesSev').value=A.sesSev}
+  $('sesSevK').hidden=!(kc&&kc.bilgi.ses&&kc.sesCalisiyor());$('sesSev').value=A.sesSev;
+  const yt=!!secili&&YT.test(secili.url);$('bYol').hidden=!yt;$('bYol').setAttribute('aria-pressed',yolAcik)}
 /* YouTube: ev bilgisayarındaki aracı (yayin.aksi.systems) yayını .m3u8'e çevirir; ulaşılamazsa YouTube oynatıcısı (Canvas yok) */
 const YT=/^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//i,ARACILAR=['https://yayin.aksi.systems','https://aksi-hesap.aksongur.workers.dev/yayin'],KAPALI='Ev bilgisayarına ulaşılamadı (kapalı olabilir).';
+/* ikinci yol (hesap servisi) Cloudflare günlük hakkını ev paneliyle paylaşır: yalnız bu cihazda düğmeyle açılır */
+let yolAcik=!!oku('aksi-yayin-yol',false);const kapaliMesaj=()=>KAPALI+(yolAcik?'':' Engelli bir ağdaysan «Şirket ağı» düğmesini aç.');
 function ytId(u){let id='';try{const x=new URL(u);id=/youtu\.be$/i.test(x.hostname)?x.pathname.slice(1,12):x.searchParams.get('v')||(x.pathname.match(/^\/(?:live|shorts|embed)\/([\w-]{11})/)||[])[1]||''}catch(e){}return/^[\w-]{11}$/.test(id)?id:''}
 /* önce doğrudan adres; ağ engelliyorsa (ör. şirket) hesap servisi üzerinden aynı aracı */
-let araci=null;async function araciSec(){if(araci)return araci;for(const b of ARACILAR){try{const r=await fetch(b+'/durum',{signal:AbortSignal.timeout(4000)});if(r.ok&&(await r.json()).tamam)return araci=b}catch(e){}}throw new Error(KAPALI)}
+let araci=null;async function araciSec(){if(araci)return araci;for(const b of yolAcik?ARACILAR:ARACILAR.slice(0,1)){try{const r=await fetch(b+'/durum',{signal:AbortSignal.timeout(4000)});if(r.ok&&(await r.json()).tamam)return araci=b}catch(e){}}throw new Error(kapaliMesaj())}
 async function ytCoz(url){const h=H();if(!h)throw new Error('YouTube için Aksi\'de giriş yap.');let r,B;
-  try{B=await araciSec();r=await fetch(B+'/ac?u='+encodeURIComponent(url),{headers:{Authorization:'Bearer '+(localStorage.getItem(h.oturumAnahtari)||'')},signal:AbortSignal.timeout(60000)})}catch(e){araci=null;throw new Error(KAPALI)}
-  const j=await r.json().catch(()=>null);if(r.ok&&j&&j.url)return B+j.url;araci=null;throw new Error(j&&j.hata?j.hata+'.':KAPALI)}
+  try{B=await araciSec();r=await fetch(B+'/ac?u='+encodeURIComponent(url),{headers:{Authorization:'Bearer '+(localStorage.getItem(h.oturumAnahtari)||'')},signal:AbortSignal.timeout(60000)})}catch(e){araci=null;throw new Error(B?kapaliMesaj():(e&&e.message||kapaliMesaj()))}
+  const j=await r.json().catch(()=>null);if(r.ok&&j&&j.url)return B+j.url;araci=null;throw new Error(j&&j.hata?j.hata+'.':kapaliMesaj())}
 function ytGom(url,not){dur();const id=ytId(url);mesaj(id?'':not+' YouTube\'da aç.');if(!id)return;
   ifr=document.createElement('iframe');Object.assign(ifr,{src:'https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1&playsinline=1',allow:'autoplay; fullscreen; picture-in-picture',title:'YouTube'});
   ifr.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0';ekran.prepend(ifr);oran(16,9);gecici(not);dugme()}
@@ -113,9 +117,15 @@ async function video(url,not){dur();const benim=no;vid=document.createElement('v
     if(benim!==no)return;hls=new Hls();hls.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal)hata()});hls.loadSource(url);hls.attachMedia(vid)}
   else vid.src=url;
   vid.play().catch(()=>{if(benim!==no||vid.muted)return;otoSus=true;vid.muted=true;dugme();vid.play().catch(()=>{})})}   /* sesli başlatmaya izin yoksa sessiz başlat; Ses aç ile açılır */
+let sirala=false,tasT=0;function tasi(i,d){const j=i+d;if(j<0||j>=liste.length)return;[liste[i],liste[j]]=[liste[j],liste[i]];clearTimeout(tasT);tasT=setTimeout(()=>{tasT=0;kaydet()},600);ciz();const b=$('liste').children[j];if(b){const t=[...b.querySelectorAll('.tas')].filter(x=>!x.disabled);(t.find(x=>x.textContent===(d<0?'‹':'›'))||t[0]||b.querySelector('.ac')).focus()}}
+const tasKaydet=()=>{if(tasT){clearTimeout(tasT);tasT=0;kaydet()}};addEventListener('pagehide',tasKaydet);
+$('bSirala').onclick=()=>{sirala=!sirala;if(!sirala)tasKaydet();$('bSirala').setAttribute('aria-pressed',sirala);$('bSirala').textContent=sirala?'Bitti':'Sırala';ciz()};
 function ciz(){const l=$('liste');l.textContent='';liste.forEach((y,i)=>{const li=document.createElement('li'),a=document.createElement('button'),s=document.createElement('button');
   a.type=s.type='button';a.className='ac';a.textContent=y.ad;a.setAttribute('aria-pressed',!!secili&&secili.url===y.url&&secili.ad===y.ad);
   a.onclick=()=>{secili=y;yaz('aksi-yayin-son',y.ad);ciz();oynat();scrollTo({top:0,behavior:'smooth'})};
+  if(sirala){const g=document.createElement('button'),n=document.createElement('button');g.type=n.type='button';g.className=n.className='sil tas';
+    g.textContent='‹';n.textContent='›';g.setAttribute('aria-label',y.ad+' öne al');n.setAttribute('aria-label',y.ad+' geriye al');g.disabled=i===0;n.disabled=i===liste.length-1;
+    g.onclick=()=>tasi(i,-1);n.onclick=()=>tasi(i,1);li.append(a,g,n);l.append(li);return}
   s.className='sil';s.textContent='✕';s.setAttribute('aria-label',y.ad+' sil');
   s.onclick=()=>{if(!confirm('"'+y.ad+'" silinsin mi?'))return;liste.splice(i,1);kaydet();if(secili===y){secili=null;dur();ekran.style.width='';mesaj('Bir yayın seç.');dugme()}ciz()};
   li.append(a,s);l.append(li)})}
@@ -126,6 +136,7 @@ $('bCanvas').onclick=()=>{if(!window.KameraCanvas||!KameraCanvas.destek())return
 $('bTani').onclick=()=>{A.tani=!(A.tani&&A.canvas);const ac=A.tani&&!A.canvas;if(ac)A.canvas=true;iz=null;ayarYaz();if(ac)oynat()};
 $('bGuclu').onclick=()=>{A.guclu=!A.guclu;iz=null;mesaj('');ayarYaz()};
 $('bSes').onclick=()=>{A.ses=!(vid?!vid.muted:kc&&kc.sesCalisiyor?.());if(vid)vid.muted=!A.ses;if(kc)kc.ses?.(A.ses);ayarYaz()};
+$('bYol').onclick=()=>{yolAcik=!yolAcik;yaz('aksi-yayin-yol',yolAcik);araci=null;dugme();if(secili&&YT.test(secili.url))oynat()};
 $('sesSev').oninput=e=>{A.sesSev=+e.target.value;if(kc)kc.sesSeviye?.(A.sesSev/100)};$('sesSev').onchange=()=>ayarYaz();
 let sesUyarildi=false,otoSus=false;
 function gecici(m){const n=no;mesaj(m);setTimeout(()=>{if(n===no)mesaj('')},5000)}
