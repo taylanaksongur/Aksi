@@ -42,7 +42,7 @@ small{color:var(--muted)}
 <input id="url" type="url" placeholder="https://…/yayin.m3u8" required aria-label="Yayın adresi" autocapitalize="off" autocorrect="off">
 <button class="ana">Kaydet</button>
 <button type="button" id="bVarsayilan" hidden>Bu listeyi herkese varsayılan yap</button>
-<small>Sürüm 8 · https ile başlayan .m3u8, .mp4 ya da YouTube adresi (YouTube ev bilgisayarı açıkken Canvas'ta açılır). Canvas'ta ses yalnız canlı (.m3u8) yayında.</small><small id="esit" role="status"></small></form>
+<small>Sürüm 9 · https ile başlayan .m3u8, .mp4 ya da YouTube adresi (YouTube ev bilgisayarı açıkken Canvas'ta açılır). Canvas'ta ses yalnız canlı (.m3u8) yayında.</small><small id="esit" role="status"></small></form>
 </main>
 <script>
 addEventListener('DOMContentLoaded',()=>{
@@ -84,11 +84,13 @@ function dugme(){const c=A.canvas&&!!(window.KameraCanvas&&KameraCanvas.destek()
   $('bCanvas').setAttribute('aria-pressed',c);$('bTani').setAttribute('aria-pressed',c&&A.tani);$('bGuclu').hidden=!(c&&A.tani);$('bGuclu').setAttribute('aria-pressed',!!A.guclu);$('bSes').hidden=!(vid||kc&&kc.bilgi.ses);$('bSes').textContent=(vid?!vid.muted:kc&&kc.sesCalisiyor?.())?'Sesi kapat':'Ses aç';
   $('sesSevK').hidden=!(kc&&kc.bilgi.ses&&kc.sesCalisiyor());$('sesSev').value=A.sesSev}
 /* YouTube: ev bilgisayarındaki aracı (yayin.aksi.systems) yayını .m3u8'e çevirir; ulaşılamazsa YouTube oynatıcısı (Canvas yok) */
-const YT=/^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//i,ARACI='https://yayin.aksi.systems',KAPALI='Ev bilgisayarına ulaşılamadı (kapalı olabilir).';
+const YT=/^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//i,ARACILAR=['https://yayin.aksi.systems','https://aksi-hesap.aksongur.workers.dev/yayin'],KAPALI='Ev bilgisayarına ulaşılamadı (kapalı olabilir).';
 function ytId(u){let id='';try{const x=new URL(u);id=/youtu\.be$/i.test(x.hostname)?x.pathname.slice(1,12):x.searchParams.get('v')||(x.pathname.match(/^\/(?:live|shorts|embed)\/([\w-]{11})/)||[])[1]||''}catch(e){}return/^[\w-]{11}$/.test(id)?id:''}
-async function ytCoz(url){const h=H();if(!h)throw new Error('YouTube için Aksi\'de giriş yap.');let r;
-  try{r=await fetch(ARACI+'/ac?u='+encodeURIComponent(url),{headers:{Authorization:'Bearer '+(localStorage.getItem(h.oturumAnahtari)||'')},signal:AbortSignal.timeout(60000)})}catch(e){throw new Error(KAPALI)}
-  const j=await r.json().catch(()=>null);if(r.ok&&j&&j.url)return ARACI+j.url;throw new Error(j&&j.hata?j.hata+'.':KAPALI)}
+/* önce doğrudan adres; ağ engelliyorsa (ör. şirket) hesap servisi üzerinden aynı aracı */
+let araci=null;async function araciSec(){if(araci)return araci;for(const b of ARACILAR){try{const r=await fetch(b+'/durum',{signal:AbortSignal.timeout(4000)});if(r.ok&&(await r.json()).tamam)return araci=b}catch(e){}}throw new Error(KAPALI)}
+async function ytCoz(url){const h=H();if(!h)throw new Error('YouTube için Aksi\'de giriş yap.');let r,B;
+  try{B=await araciSec();r=await fetch(B+'/ac?u='+encodeURIComponent(url),{headers:{Authorization:'Bearer '+(localStorage.getItem(h.oturumAnahtari)||'')},signal:AbortSignal.timeout(60000)})}catch(e){araci=null;throw new Error(KAPALI)}
+  const j=await r.json().catch(()=>null);if(r.ok&&j&&j.url)return B+j.url;araci=null;throw new Error(j&&j.hata?j.hata+'.':KAPALI)}
 function ytGom(url,not){dur();const id=ytId(url);mesaj(id?'':not+' YouTube\'da aç.');if(!id)return;
   ifr=document.createElement('iframe');Object.assign(ifr,{src:'https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1&playsinline=1',allow:'autoplay; fullscreen; picture-in-picture',title:'YouTube'});
   ifr.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0';ekran.prepend(ifr);oran(16,9);gecici(not);dugme()}

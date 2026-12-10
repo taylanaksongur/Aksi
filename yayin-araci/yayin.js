@@ -75,7 +75,7 @@ async function baslat(adres) {
     for (const u of l) g.push('-reconnect', '1', '-reconnect_streamed', '1', '-live_start_index', '-2', '-i', u);
     const harita = l.length > 1 ? ['-map', '0:v:0', '-map', '1:a:0'] : ['-map', '0:v:0', '-map', '0:a:0?'];
     y.ff = spawn(FFMPEG, ['-hide_banner', '-loglevel', 'error', ...g, ...harita, '-c', 'copy', '-bsf:a', 'aac_adtstoasc',
-      '-f', 'hls', '-hls_time', '2', '-hls_list_size', '6', '-hls_segment_type', 'fmp4', '-hls_fmp4_init_filename', 'init.mp4',
+      '-f', 'hls', '-hls_time', '4', '-hls_list_size', '5', '-hls_segment_type', 'fmp4', '-hls_fmp4_init_filename', 'init.mp4',
       '-hls_flags', 'delete_segments+independent_segments+omit_endlist', '-hls_segment_filename', 'p%05d.m4s', 's.m3u8'],
       { windowsHide: true, cwd: y.dizin });   /* init.mp4 çalışma klasörüne yazılır */
     y.ff.stderr.on('data', d => log('ffmpeg', String(d).trim().slice(0, 300)));

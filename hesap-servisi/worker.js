@@ -66,12 +66,30 @@ function corsBasliklari(origin) {
   return h;
 }
 
+/* ---------- YouTube aracısına ikinci yol: yayin.aksi.systems'i engelleyen ağlar (ör. şirket) için aynı istekleri ev bilgisayarına iletir ----------
+   Oturum denetimini aracı yapar (/ac → /ben). Yalnız aracının bilinen yolları geçer. */
+const YAYIN = 'https://yayin.aksi.systems';
+async function yayinIlet(request, cors) {
+  const u = new URL(request.url), alt = u.pathname.slice(6);
+  if (request.method !== 'GET' || !/^\/(ac|durum|s\/[\w-]{24}\/(s\.m3u8|init\.mp4|p\d{5}\.m4s))$/.test(alt)) return yanit(404, { hata: 'yok' }, cors);
+  const h = new Headers(), a = request.headers.get('Authorization');
+  if (a && alt === '/ac') h.set('Authorization', a);
+  let r;
+  try { r = await fetch(YAYIN + alt + u.search, { headers: h }); } catch { r = null; }
+  if (!r || r.status >= 520) return yanit(502, { hata: 'Ev bilgisayarına ulaşılamadı' }, cors);
+  const o = new Headers(cors);
+  for (const k of ['Content-Type', 'Cache-Control']) { const v = r.headers.get(k); if (v) o.set(k, v); }
+  if (!o.has('Access-Control-Allow-Origin')) o.set('Access-Control-Allow-Origin', '*');
+  return new Response(r.body, { status: r.status, headers: o });
+}
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get('Origin');
     const cors = corsBasliklari(origin);
     if (origin && !KAYNAKLAR.includes(origin)) return yanit(403, { hata: 'Bu kaynağa izin yok' }, cors);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+    if (new URL(request.url).pathname.startsWith('/yayin/')) return yayinIlet(request, cors);
     let r;
     try {
       const grup = await grupBul(request, env);
