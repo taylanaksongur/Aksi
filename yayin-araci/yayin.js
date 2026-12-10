@@ -130,10 +130,15 @@ http.createServer(async (req, res) => {
 /* ---- Cloudflare tüneli (kullanıcı oturumunda; mevcut ev.aksi.systems hizmetine dokunmaz) ---- */
 const TUNEL = path.join(__dirname, 'tunel.yml');
 if (fs.existsSync(TUNEL) && !process.argv.includes('--tunelsiz')) {
-  const ac = () => { const t = spawn(CLOUDFLARED, ['tunnel', '--no-autoupdate', '--config', TUNEL, 'run'], { windowsHide: true });
-    t.on('exit', k => { log('tünel kapandı', k, '— 10 sn sonra yeniden'); setTimeout(ac, 10000); }); };
+  /* cloudflared kendini güncellerken dosya kısa süre yok olabilir: hata da kapanış gibi sayılır, 10 sn sonra yeniden denenir */
+  const ac = () => { let bitti = false; const tekrar = (n) => { if (bitti) return; bitti = true; log('tünel kapandı', n, '— 10 sn sonra yeniden'); setTimeout(ac, 10000); };
+    const t = spawn(CLOUDFLARED, ['tunnel', '--no-autoupdate', '--config', TUNEL, 'run'], { windowsHide: true });
+    t.on('error', e => tekrar(e.code || e.message)); t.on('exit', k => tekrar(k)); };
   ac();
 }
 fs.rmSync(KOK, { recursive: true, force: true });
+/* beklenmeyen bir hata aracıyı düşürmesin: kaydet ve devam et */
+process.on('uncaughtException', e => log('beklenmeyen hata', e && e.message));
+process.on('unhandledRejection', e => log('beklenmeyen hata', e && e.message));
 /* YouTube değiştikçe yt-dlp güncellenmeli: her açılışta sessizce güncelle */
 execFile('winget', ['upgrade', '--id', 'yt-dlp.yt-dlp', '-e', '--silent', '--accept-source-agreements', '--accept-package-agreements', '--disable-interactivity'], { windowsHide: true, timeout: 300000 }, () => {});
