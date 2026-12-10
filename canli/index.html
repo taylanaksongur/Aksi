@@ -81,23 +81,23 @@ const ekran=$('ekran'),mesaj=t=>{$('yazi').textContent=t;$('yazi').hidden=!t};
 function dur(){no++;if(kc){kc.dur();kc=null}if(hls){hls.destroy();hls=null}if(vid){vid.pause();vid.removeAttribute('src');vid.load();vid.remove();vid=null}iz=null;ekran.style.aspectRatio='';ekran.style.removeProperty('--ar')}
 function oran(w,h){if(w&&h){ekran.style.aspectRatio=w+'/'+h;ekran.style.setProperty('--ar',w/h);ekran.style.width='min(100%,'+(70*w/h)+'vh)'}}
 function dugme(){const c=A.canvas&&!!(window.KameraCanvas&&KameraCanvas.destek());
-  $('bCanvas').setAttribute('aria-pressed',c);$('bTani').setAttribute('aria-pressed',c&&A.tani);$('bGuclu').hidden=!(c&&A.tani);$('bGuclu').setAttribute('aria-pressed',!!A.guclu);$('bSes').hidden=!(vid||kc&&kc.bilgi.ses);$('bSes').textContent=(vid?!vid.muted:kc&&kc.sesCalisiyor())?'Sesi kapat':'Ses aç';
+  $('bCanvas').setAttribute('aria-pressed',c);$('bTani').setAttribute('aria-pressed',c&&A.tani);$('bGuclu').hidden=!(c&&A.tani);$('bGuclu').setAttribute('aria-pressed',!!A.guclu);$('bSes').hidden=!(vid||kc&&kc.bilgi.ses);$('bSes').textContent=(vid?!vid.muted:kc&&kc.sesCalisiyor?.())?'Sesi kapat':'Ses aç';
   $('sesSevK').hidden=!(kc&&kc.bilgi.ses&&kc.sesCalisiyor());$('sesSev').value=A.sesSev}
 function oynat(){if(!secili)return;dur();const benim=no,url=secili.url;mesaj('Bağlanıyor…');
   if(A.canvas&&window.KameraCanvas&&KameraCanvas.destek()){
     kc=KameraCanvas.ac({url,kap:ekran,canli:!/\.(mp4|mov|webm)(\?|$)/i.test(url),ses:true,sesAcik:A.ses,sesSeviye:A.sesSev/100,
       ciz:(g,W,H)=>{if(A.tani&&window.AksiTanima)(iz||(iz=A.guclu?AksiTanima.izleGuclu(m=>{if(m.hata)mesaj('Güçlü model çalışmadı: '+m.hata)}):AksiTanima.izle(()=>mesaj('Tanıma modeli yüklenemedi')))).ciz(g,W,H)},
-      durum:(t,b)=>{if(benim!==no)return;if(t==='oynuyor'){mesaj('');oran(b.w,b.h)}else if(t==='ses'){dugme();if(b.neden==='cozemiyor')gecici('Bu cihaz yayının sesini çözemiyor; sesi duymak için Canvas\'ı kapat.')}else if(t==='hata'){video(url,'Canvas açılamadı (sunucu izin vermiyor olabilir); normal görüntü, tanıma yok.')}}})}
+      durum:(t,b)=>{if(benim!==no)return;if(t==='oynuyor'){mesaj('');oran(b.w,b.h)}else if(t==='ses'){dugme();if(b.neden==='cozemiyor'&&A.ses&&!sesUyarildi){sesUyarildi=true;gecici('Bu cihaz yayının sesini çözemiyor; sesi duymak için Canvas\'ı kapat.')}}else if(t==='hata'){video(url,'Canvas açılamadı (sunucu izin vermiyor olabilir); normal görüntü, tanıma yok.')}}})}
   else video(url);
   dugme()}
-async function video(url,not){dur();const benim=no;vid=document.createElement('video');Object.assign(vid,{muted:!A.ses,autoplay:true,playsInline:true,controls:true});ekran.prepend(vid);dugme();vid.onvolumechange=dugme;
+async function video(url,not){dur();const benim=no;vid=document.createElement('video');Object.assign(vid,{muted:!A.ses,autoplay:true,playsInline:true,controls:true});ekran.prepend(vid);dugme();vid.onvolumechange=()=>{if(otoSus)otoSus=false;else if(A.ses===vid.muted){A.ses=!vid.muted;yaz('aksi-yayin-ayar',A)}dugme()};
   const hata=()=>{if(benim===no)mesaj('Yayın açılamadı. Adresi kontrol et.')};
   vid.onerror=hata;vid.onplaying=()=>{if(benim!==no)return;oran(vid.videoWidth,vid.videoHeight);mesaj('');if(not){mesaj(not);setTimeout(()=>{if(benim===no)mesaj('')},5000)}};
   if(/\.m3u8(\?|$)/i.test(url)&&!vid.canPlayType('application/vnd.apple.mpegurl')){
     try{if(!window.Hls)await new Promise((ok,no_)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';s.onload=ok;s.onerror=no_;document.head.appendChild(s)})}catch(e){return hata()}
     if(benim!==no)return;hls=new Hls();hls.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal)hata()});hls.loadSource(url);hls.attachMedia(vid)}
   else vid.src=url;
-  vid.play().catch(()=>{if(benim!==no||vid.muted)return;vid.muted=true;dugme();vid.play().catch(()=>{})})}   /* sesli başlatmaya izin yoksa sessiz başlat; Ses aç ile açılır */
+  vid.play().catch(()=>{if(benim!==no||vid.muted)return;otoSus=true;vid.muted=true;dugme();vid.play().catch(()=>{})})}   /* sesli başlatmaya izin yoksa sessiz başlat; Ses aç ile açılır */
 function ciz(){const l=$('liste');l.textContent='';liste.forEach((y,i)=>{const li=document.createElement('li'),a=document.createElement('button'),s=document.createElement('button');
   a.type=s.type='button';a.className='ac';a.textContent=y.ad;a.setAttribute('aria-pressed',!!secili&&secili.url===y.url&&secili.ad===y.ad);
   a.onclick=()=>{secili=y;yaz('aksi-yayin-son',y.ad);ciz();oynat();scrollTo({top:0,behavior:'smooth'})};
@@ -110,8 +110,9 @@ const ayarYaz=()=>{yaz('aksi-yayin-ayar',A);dugme()};
 $('bCanvas').onclick=()=>{if(!window.KameraCanvas||!KameraCanvas.destek())return mesaj('Bu cihaz Canvas desteklemiyor.');A.canvas=!A.canvas;ayarYaz();oynat()};
 $('bTani').onclick=()=>{A.tani=!(A.tani&&A.canvas);const ac=A.tani&&!A.canvas;if(ac)A.canvas=true;iz=null;ayarYaz();if(ac)oynat()};
 $('bGuclu').onclick=()=>{A.guclu=!A.guclu;iz=null;mesaj('');ayarYaz()};
-$('bSes').onclick=()=>{A.ses=!(vid?!vid.muted:kc&&kc.sesCalisiyor());if(vid)vid.muted=!A.ses;if(kc)kc.ses(A.ses);ayarYaz()};
-$('sesSev').oninput=e=>{A.sesSev=+e.target.value;if(kc)kc.sesSeviye(A.sesSev/100)};$('sesSev').onchange=()=>ayarYaz();
+$('bSes').onclick=()=>{A.ses=!(vid?!vid.muted:kc&&kc.sesCalisiyor?.());if(vid)vid.muted=!A.ses;if(kc)kc.ses?.(A.ses);ayarYaz()};
+$('sesSev').oninput=e=>{A.sesSev=+e.target.value;if(kc)kc.sesSeviye?.(A.sesSev/100)};$('sesSev').onchange=()=>ayarYaz();
+let sesUyarildi=false,otoSus=false;
 function gecici(m){const n=no;mesaj(m);setTimeout(()=>{if(n===no)mesaj('')},5000)}
 /* tam ekran sayfanın içinde büyür (iPhone'da da çalışır); tarayıcı izin verirse gerçek tam ekrana da geçer */
 let yerli=false;
