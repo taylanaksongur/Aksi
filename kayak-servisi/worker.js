@@ -1,0 +1,350 @@
+/* Aksi Kayak konum servisi (aksi.systems/snowboard).
+   - Kişi adını yazıp katılır (POST /katil), yönetici onaylar.
+   - Konum OwnTracks'ten (HTTP modu, Basic auth: id / anahtar) ya da sayfa açıkken web'den gelir.
+   - Son 15 dakikanın izi tutulur; daha eskisi silinir.
+   - OwnTracks'e cevapla setConfiguration gönderilir: lift saatlerinde "hareket", dışında "seyrek",
+     takip bitince "sessiz". Günlük istek 40 bini geçerse herkes seyreğe alınır (kota sigortası).
+   - Yönetici: aksi.systems oturum belirteci, Aksi hesap servisinin /ben ucuyla doğrulanır (rol = yonetici).
+   - Bildirim: içeriksiz Web Push (yalnız VAPID imzası). Sayfanın service worker'ı /bildirim'den metni alır. */
+
+const HESAP = 'https://aksi-hesap.aksongur.workers.dev';
+const KOKENLER = /^(https:\/\/aksi\.systems|https:\/\/taylanaksongur\.github\.io|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
+const IZ_SURE = 15 * 60 * 1000;
+const KOTA_SIGORTA = 40000;
+const EN_FAZLA_KISI = 60;
+const RENKLER = ['#4fc3ff', '#ffbf5e', '#36d39a', '#ff6b81', '#b388ff', '#ff9f43', '#00e5c7', '#f78fb3', '#c8e65a', '#7aa2ff',
+  '#ffd166', '#ef476f', '#06d6a0', '#a0e7e5', '#ff8fab', '#9b5de5', '#f15bb5', '#fee440', '#00bbf9', '#e07a5f'];
+const VARSAYILAN_AYAR = { acilis: '09:00', kapanis: '17:00', aralik: 30, mesafe: 50, bitis: null, bitti: false };
+
+class Hata extends Error { constructor(durum, mesaj) { super(mesaj); this.durum = durum; } }
+
+const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const rastgele = (n) => crypto.getRandomValues(new Uint8Array(n));
+const hex = (b) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+const sha256 = async (s) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))));
+const sayi = (v, min, max) => { const n = Number(v); return Number.isFinite(n) && n >= min && n <= max ? n : null; };
+const saatDakika = (s) => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
+// Türkiye yaz saati uygulamıyor: sabit UTC+3.
+const trDakika = (t) => { const d = new Date(t + 3 * 3600000); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
+const trGun = (t) => new Date(t + 3 * 3600000).toISOString().slice(0, 10);
+
+function corsBasliklari(istek) {
+  const k = istek.headers.get('Origin') || '';
+  const h = { 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Kayak', 'Access-Control-Max-Age': '86400', Vary: 'Origin' };
+  if (KOKENLER.test(k)) h['Access-Control-Allow-Origin'] = k;
+  return h;
+}
+
+export default {
+  async fetch(istek, env) {
+    if (istek.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsBasliklari(istek) });
+    const nesne = env.KAYAK.get(env.KAYAK.idFromName('kayak'));
+    const c = await nesne.fetch(istek);
+    const h = new Headers(c.headers);
+    for (const [a, d] of Object.entries(corsBasliklari(istek))) h.set(a, d);
+    return new Response(c.body, { status: c.status, headers: h });
+  },
+};
+
+export class KayakDeposu {
+  constructor(state, env) {
+    this.state = state; this.env = env;
+    this.kisiler = new Map(); this.olaylar = []; this.ayar = { ...VARSAYILAN_AYAR };
+    this.yPush = []; this.kuyruk = {}; this.sayac = { gun: '', n: 0 }; this.vapid = null;
+    this.yoneticiOnbellek = new Map();
+    state.blockConcurrencyWhile(async () => {
+      const hepsi = await state.storage.list();
+      for (const [a, d] of hepsi) {
+        if (a.startsWith('k:')) this.kisiler.set(d.id, d);
+        else if (a === 'olaylar') this.olaylar = d;
+        else if (a === 'ayar') this.ayar = { ...VARSAYILAN_AYAR, ...d };
+        else if (a === 'ypush') this.yPush = d;
+        else if (a === 'kuyruk') this.kuyruk = d;
+        else if (a === 'sayac') this.sayac = d;
+        else if (a === 'vapid') this.vapid = d;
+      }
+    });
+  }
+
+  kaydet(k) { return this.state.storage.put('k:' + k.id, k); }
+
+  async fetch(istek) {
+    const simdi = Date.now();
+    // günlük sayaç (kota sigortası)
+    const gun = trGun(simdi);
+    if (this.sayac.gun !== gun) this.sayac = { gun, n: 0 };
+    this.sayac.n++;
+    if (this.sayac.n % 50 === 0) this.state.storage.put('sayac', this.sayac);
+    // otomatik bitiş
+    if (!this.ayar.bitti && this.ayar.bitis && simdi > this.ayar.bitis) { this.ayar.bitti = true; await this.state.storage.put('ayar', this.ayar); }
+    try {
+      return await this.yonlendir(istek, new URL(istek.url), simdi);
+    } catch (e) {
+      if (e instanceof Hata) return this.json(e.durum, { hata: e.message });
+      console.error(e);
+      return this.json(500, { hata: 'Sunucu hatası' });
+    }
+  }
+
+  json(durum, veri) { return new Response(JSON.stringify(veri), { status: durum, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } }); }
+  async govde(istek) { try { return await istek.json(); } catch { throw new Hata(400, 'Geçersiz istek'); } }
+
+  async yonlendir(istek, url, simdi) {
+    const yol = url.pathname.replace(/\/+$/, '') || '/';
+    const m = istek.method;
+    if (yol === '/' && m === 'GET') return this.json(200, { servis: 'aksi-kayak', kisi: this.kisiler.size });
+    if (yol === '/ot' && m === 'POST') return this.owntracks(istek, simdi);
+    if (yol === '/katil' && m === 'POST') return this.katil(await this.govde(istek), simdi);
+    if (yol === '/vapid' && m === 'GET') return this.json(200, { anahtar: (await this.vapidAl()).pub });
+    if (yol === '/bildirim' && m === 'POST') {
+      const { e } = await this.govde(istek);
+      const k = this.kuyruk[await sha256(String(e || ''))];
+      return this.json(200, k || { baslik: 'Aksi Kayak', metin: 'Yeni bildirim' });
+    }
+    if (yol.startsWith('/y/')) return this.yonetim(istek, yol, m, simdi);
+
+    // --- katılımcı uçları (X-Kayak: id:anahtar) ---
+    const ben = await this.kimlik(istek.headers.get('X-Kayak'));
+    if (!ben) throw new Hata(401, 'Kayıt bulunamadı');
+    if (yol === '/ben' && m === 'GET') {
+      return this.json(200, { durum: ben.durum, ad: ben.ad, renk: ben.renk, tid: ben.tid, gizli: !!ben.gizli, bitti: !!this.ayar.bitti, otAyar: this.otAyar(simdi) });
+    }
+    if (ben.durum !== 'onayli') throw new Hata(403, 'Onay bekleniyor');
+    if (yol === '/harita' && m === 'GET') return this.json(200, this.harita(ben, simdi));
+    if (yol === '/konum' && m === 'POST') {
+      const g = await this.govde(istek);
+      // OwnTracks son bir dakikada gönderdiyse web konumu yok sayılır (çift iz olmasın).
+      if (ben.son && ben.son.kaynak === 'ot' && simdi - ben.son.tst < 60000) return this.json(200, { ok: true });
+      await this.konumYaz(ben, { lat: g.lat, lon: g.lon, acc: g.acc, tst: simdi, kaynak: 'web' }, simdi);
+      return this.json(200, { ok: true });
+    }
+    if (yol === '/gizle' && m === 'POST') {
+      ben.gizli = !!(await this.govde(istek)).gizli; await this.kaydet(ben);
+      return this.json(200, { gizli: ben.gizli });
+    }
+    if (yol === '/olay' && m === 'POST') return this.olayEkle(ben, await this.govde(istek), simdi);
+    if (yol === '/olay-kapat' && m === 'POST') {
+      const { id } = await this.govde(istek);
+      const o = this.olaylar.find((x) => x.id === id);
+      if (o && o.kimden === ben.id) { this.olaylar = this.olaylar.filter((x) => x.id !== id); await this.state.storage.put('olaylar', this.olaylar); }
+      return this.json(200, { ok: true });
+    }
+    if (yol === '/push' && m === 'POST') {
+      const { sub } = await this.govde(istek);
+      if (!sub || !/^https:\/\//.test(sub.endpoint || '')) throw new Hata(400, 'Geçersiz abonelik');
+      ben.push = [sub.endpoint, ...(ben.push || []).filter((e) => e !== sub.endpoint)].slice(0, 3);
+      await this.kaydet(ben);
+      return this.json(200, { ok: true });
+    }
+    throw new Hata(404, 'Bulunamadı');
+  }
+
+  async kimlik(baslik) {
+    const [id, anahtar] = String(baslik || '').split(':');
+    const k = id && this.kisiler.get(id);
+    if (!k || !anahtar) return null;
+    return k.anahtarHash === await sha256(anahtar) ? k : null;
+  }
+
+  // ---------- katılım ----------
+  async katil(g, simdi) {
+    if (this.ayar.bitti) throw new Hata(403, 'Takip şu an kapalı');
+    let ad = String(g.ad || '').replace(/\s+/g, ' ').trim().slice(0, 24);
+    if (ad.length < 2) throw new Hata(400, 'Adını yaz');
+    if (this.kisiler.size >= EN_FAZLA_KISI) throw new Hata(429, 'Grup dolu');
+    const adlar = new Set([...this.kisiler.values()].map((k) => k.ad.toLocaleLowerCase('tr')));
+    let aday = ad, i = 2;
+    while (adlar.has(aday.toLocaleLowerCase('tr'))) aday = ad + ' ' + i++;
+    ad = aday;
+    const id = hex(rastgele(6)), anahtar = b64url(rastgele(18));
+    const kullanilan = new Set([...this.kisiler.values()].map((k) => k.renk));
+    const renk = RENKLER.find((r) => !kullanilan.has(r)) || RENKLER[this.kisiler.size % RENKLER.length];
+    const parca = ad.split(' ').filter(Boolean);
+    const tid = ((parca[0] || '?')[0] + ((parca[1] || parca[0] || '?')[parca[1] ? 0 : 1] || '')).toLocaleUpperCase('tr');
+    const k = { id, ad, anahtarHash: await sha256(anahtar), durum: 'bekliyor', renk, tid, kayit: simdi, gizli: false, son: null, iz: [], push: [] };
+    this.kisiler.set(id, k); await this.kaydet(k);
+    await this.yoneticiyeBildir({ baslik: 'Kayak: yeni katılım', metin: ad + ' onay bekliyor', etiket: 'katilim', url: '/snowboard/#yonetim' });
+    return this.json(201, { id, anahtar, ad });
+  }
+
+  // ---------- OwnTracks ----------
+  istenenMod(simdi) {
+    if (this.ayar.bitti) return -1;
+    if (this.sayac.n > KOTA_SIGORTA) return 1;
+    const d = trDakika(simdi), a = saatDakika(this.ayar.acilis), b = saatDakika(this.ayar.kapanis);
+    return a != null && b != null && d >= a && d < b ? 2 : 1;
+  }
+  otAyar(simdi) {
+    return { monitoring: this.istenenMod(simdi), locatorInterval: this.ayar.aralik, locatorDisplacement: this.ayar.mesafe };
+  }
+  async owntracks(istek, simdi) {
+    const sessiz = [{ _type: 'cmd', action: 'setConfiguration', configuration: { _type: 'configuration', monitoring: -1 } }];
+    let ben = null;
+    const yetki = istek.headers.get('Authorization') || '';
+    if (yetki.startsWith('Basic ')) {
+      try { const [u, p] = atob(yetki.slice(6)).split(':'); ben = await this.kimlik(u + ':' + p); } catch { }
+    }
+    // Silinmiş/bilinmeyen cihaz ya da bitmiş takip: 200 + sessiz moda al (hata dönersek OwnTracks kuyruğa alıp tekrar dener).
+    if (!ben || ben.durum !== 'onayli' || this.ayar.bitti) return this.json(200, sessiz);
+    let g = null; try { g = await istek.json(); } catch { }
+    if (g && g._type === 'location' && Number.isFinite(g.lat) && Number.isFinite(g.lon)) {
+      const tst = Number.isFinite(g.tst) ? Math.min(g.tst * 1000, simdi) : simdi;
+      await this.konumYaz(ben, { lat: g.lat, lon: g.lon, acc: g.acc, batt: g.batt, vel: g.vel, tst, kaynak: 'ot' }, simdi);
+    }
+    const oa = this.otAyar(simdi), imza = oa.monitoring + '/' + oa.locatorInterval + '/' + oa.locatorDisplacement;
+    if (ben.otImza === imza) return this.json(200, []);
+    ben.otImza = imza; await this.kaydet(ben);
+    return this.json(200, [{ _type: 'cmd', action: 'setConfiguration', configuration: { _type: 'configuration', ...oa } }]);
+  }
+
+  async konumYaz(ben, n, simdi) {
+    const lat = sayi(n.lat, -90, 90), lon = sayi(n.lon, -180, 180);
+    if (lat == null || lon == null) throw new Hata(400, 'Geçersiz konum');
+    const yeni = { lat: +lat.toFixed(6), lon: +lon.toFixed(6), tst: n.tst, kaynak: n.kaynak };
+    if (sayi(n.acc, 0, 1e5) != null) yeni.acc = Math.round(n.acc);
+    if (sayi(n.batt, 0, 100) != null) yeni.batt = Math.round(n.batt);
+    else if (ben.son && ben.son.batt != null && simdi - ben.son.tst < 3600000) yeni.batt = ben.son.batt;
+    if (sayi(n.vel, 0, 400) != null) yeni.vel = Math.round(n.vel);
+    // Gecikmeli gelen (kuyruktan) nokta yalnız ize eklenir, son konumu geri almaz.
+    if (!ben.son || yeni.tst >= ben.son.tst) ben.son = yeni;
+    ben.iz = [...(ben.iz || []), [yeni.lat, yeni.lon, yeni.tst]].filter((p) => simdi - p[2] < IZ_SURE).sort((a, b) => a[2] - b[2]).slice(-200);
+    await this.kaydet(ben);
+  }
+
+  harita(ben, simdi) {
+    const kisiler = [];
+    for (const k of this.kisiler.values()) {
+      if (k.durum !== 'onayli' || (k.gizli && k.id !== ben.id)) continue;
+      kisiler.push({ id: k.id, ad: k.ad, renk: k.renk, tid: k.tid, gizli: !!k.gizli, son: k.son, iz: (k.iz || []).filter((p) => simdi - p[2] < IZ_SURE) });
+    }
+    this.olaylar = this.olaylar.filter((o) => simdi - o.zaman < 3 * 3600000);
+    return { simdi, ben: ben.id, kisiler, olaylar: this.olaylar, bitti: !!this.ayar.bitti };
+  }
+
+  async olayEkle(ben, g, simdi) {
+    const tur = g.tur === 'acil' ? 'acil' : 'bulusma';
+    const lat = sayi(g.lat, -90, 90), lon = sayi(g.lon, -180, 180);
+    if (lat == null || lon == null) throw new Hata(400, 'Konum yok');
+    const not = String(g.not || '').trim().slice(0, 80);
+    const son = this.olaylar.filter((o) => o.kimden === ben.id && simdi - o.zaman < 30000);
+    if (son.length) throw new Hata(429, 'Biraz bekle');
+    const o = { id: hex(rastgele(5)), tur, kimden: ben.id, ad: ben.ad, renk: ben.renk, lat, lon, not, zaman: simdi };
+    // Kişinin aynı türden eski olayı yenisiyle değişir.
+    this.olaylar = [...this.olaylar.filter((x) => !(x.kimden === ben.id && x.tur === tur)), o].slice(-20);
+    await this.state.storage.put('olaylar', this.olaylar);
+    const ileti = tur === 'acil'
+      ? { baslik: '🚨 ACİL: ' + ben.ad, metin: (not || 'Yardım istiyor') + ' — konumu görmek için dokun', etiket: 'acil-' + ben.id, url: '/snowboard/#olay=' + o.id, acil: true }
+      : { baslik: '📍 ' + ben.ad + ': Buluşalım', metin: not || 'Haritada buluşma noktası işaretlendi', etiket: 'bulusma-' + ben.id, url: '/snowboard/#olay=' + o.id };
+    const uclar = [];
+    for (const k of this.kisiler.values()) if (k.durum === 'onayli' && k.id !== ben.id) uclar.push(...(k.push || []));
+    if (tur === 'acil') uclar.push(...this.yPush);
+    await this.gonder([...new Set(uclar)], ileti);
+    return this.json(201, o);
+  }
+
+  // ---------- yönetim ----------
+  async yonetici(istek) {
+    const t = (istek.headers.get('Authorization') || '').replace(/^Bearer\s+/, '');
+    if (!t || /^[0-9a-f]{8}\./.test(t)) return false; // yalnız ana ev belirteci
+    const h = await sha256(t), o = this.yoneticiOnbellek.get(h);
+    if (o && Date.now() - o.z < 10 * 60000) return o.ok;
+    let ok = false;
+    try {
+      const c = await fetch(HESAP + '/ben', { headers: { Authorization: 'Bearer ' + t } });
+      if (c.ok) { const v = await c.json(); ok = !!(v.kullanici && v.kullanici.rol === 'yonetici'); }
+      else if (c.status >= 500) throw new Error('hesap servisi');
+    } catch { if (o) return o.ok; throw new Hata(503, 'Aksi hesap servisine ulaşılamadı'); }
+    this.yoneticiOnbellek.set(h, { ok, z: Date.now() });
+    return ok;
+  }
+
+  async yonetim(istek, yol, m, simdi) {
+    if (!(await this.yonetici(istek))) throw new Hata(401, 'Yönetici girişi gerekli (Aksi)');
+    if (yol === '/y/liste' && m === 'GET') {
+      const kisiler = [...this.kisiler.values()].map((k) => ({ id: k.id, ad: k.ad, durum: k.durum, renk: k.renk, tid: k.tid, kayit: k.kayit, gizli: !!k.gizli, son: k.son, bildirim: (k.push || []).length > 0 }));
+      return this.json(200, { kisiler, ayar: this.ayar, istekBugun: this.sayac.n, sigorta: KOTA_SIGORTA, mod: this.istenenMod(simdi) });
+    }
+    if (m !== 'POST') throw new Hata(404, 'Bulunamadı');
+    const g = await this.govde(istek);
+    if (yol === '/y/onay') {
+      const k = this.kisiler.get(g.id); if (!k) throw new Hata(404, 'Kişi yok');
+      k.durum = 'onayli'; await this.kaydet(k);
+      return this.json(200, { ok: true });
+    }
+    if (yol === '/y/sil') {
+      if (!this.kisiler.has(g.id)) throw new Hata(404, 'Kişi yok');
+      this.kisiler.delete(g.id); await this.state.storage.delete('k:' + g.id);
+      this.olaylar = this.olaylar.filter((o) => o.kimden !== g.id); await this.state.storage.put('olaylar', this.olaylar);
+      return this.json(200, { ok: true });
+    }
+    if (yol === '/y/olay-kapat') {
+      this.olaylar = this.olaylar.filter((x) => x.id !== g.id); await this.state.storage.put('olaylar', this.olaylar);
+      return this.json(200, { ok: true });
+    }
+    if (yol === '/y/ayar') {
+      const a = { ...this.ayar };
+      if (g.acilis != null) { if (saatDakika(g.acilis) == null) throw new Hata(400, 'Açılış saati'); a.acilis = g.acilis; }
+      if (g.kapanis != null) { if (saatDakika(g.kapanis) == null) throw new Hata(400, 'Kapanış saati'); a.kapanis = g.kapanis; }
+      if (g.aralik != null) { const v = sayi(g.aralik, 5, 600); if (v == null) throw new Hata(400, 'Aralık 5–600 sn'); a.aralik = Math.round(v); }
+      if (g.mesafe != null) { const v = sayi(g.mesafe, 10, 1000); if (v == null) throw new Hata(400, 'Mesafe 10–1000 m'); a.mesafe = Math.round(v); }
+      if ('bitis' in g) a.bitis = g.bitis ? sayi(g.bitis, simdi - 86400000, simdi + 400 * 86400000) : null;
+      if ('bitti' in g) a.bitti = !!g.bitti;
+      if (a.bitis && a.bitis > simdi && g.bitti !== true) a.bitti = false;
+      this.ayar = a; await this.state.storage.put('ayar', a);
+      return this.json(200, { ayar: a, mod: this.istenenMod(simdi) });
+    }
+    if (yol === '/y/sifirla') {
+      if (g.onay !== 'SİL') throw new Hata(400, 'Onay metni eksik');
+      for (const id of this.kisiler.keys()) await this.state.storage.delete('k:' + id);
+      this.kisiler.clear(); this.olaylar = []; this.kuyruk = {};
+      await this.state.storage.put('olaylar', []); await this.state.storage.put('kuyruk', {});
+      this.ayar = { ...this.ayar, bitti: true }; await this.state.storage.put('ayar', this.ayar);
+      return this.json(200, { ok: true });
+    }
+    if (yol === '/y/push') {
+      const sub = g.sub;
+      if (!sub || !/^https:\/\//.test(sub.endpoint || '')) throw new Hata(400, 'Geçersiz abonelik');
+      this.yPush = [sub.endpoint, ...this.yPush.filter((e) => e !== sub.endpoint)].slice(0, 4);
+      await this.state.storage.put('ypush', this.yPush);
+      return this.json(200, { ok: true });
+    }
+    throw new Hata(404, 'Bulunamadı');
+  }
+
+  // ---------- Web Push (içeriksiz, VAPID) ----------
+  async vapidAl() {
+    if (this.vapid) return this.vapid;
+    const c = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    this.vapid = { pub: b64url(await crypto.subtle.exportKey('raw', c.publicKey)), ozel: await crypto.subtle.exportKey('jwk', c.privateKey) };
+    await this.state.storage.put('vapid', this.vapid);
+    return this.vapid;
+  }
+  async yoneticiyeBildir(ileti) { if (this.yPush.length) await this.gonder(this.yPush, ileti); }
+  async gonder(uclar, ileti) {
+    if (!uclar.length) return;
+    const v = await this.vapidAl();
+    const anahtar = await crypto.subtle.importKey('jwk', v.ozel, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+    const imzalar = {};
+    const jwt = async (aud) => {
+      if (imzalar[aud]) return imzalar[aud];
+      const enc = (o) => b64url(new TextEncoder().encode(JSON.stringify(o)));
+      const govde = enc({ typ: 'JWT', alg: 'ES256' }) + '.' + enc({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: 'https://aksi.systems/snowboard/' });
+      const imza = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, anahtar, new TextEncoder().encode(govde));
+      return (imzalar[aud] = govde + '.' + b64url(imza));
+    };
+    const olu = new Set();
+    await Promise.all(uclar.map(async (uc) => {
+      try {
+        this.kuyruk[await sha256(uc)] = { ...ileti, zaman: Date.now() };
+        const c = await fetch(uc, { method: 'POST', headers: { TTL: '3600', Urgency: ileti.acil ? 'high' : 'normal', Authorization: 'vapid t=' + (await jwt(new URL(uc).origin)) + ', k=' + v.pub, 'Content-Length': '0' } });
+        if (c.status === 404 || c.status === 410) olu.add(uc);
+      } catch (e) { console.error('push', e); }
+    }));
+    if (olu.size) {
+      this.yPush = this.yPush.filter((e) => !olu.has(e)); await this.state.storage.put('ypush', this.yPush);
+      for (const k of this.kisiler.values()) if ((k.push || []).some((e) => olu.has(e))) { k.push = k.push.filter((e) => !olu.has(e)); await this.kaydet(k); }
+      for (const e of olu) delete this.kuyruk[await sha256(e)];
+    }
+    await this.state.storage.put('kuyruk', this.kuyruk);
+  }
+}

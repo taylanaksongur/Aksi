@@ -533,6 +533,8 @@ h1.marka{display:flex;align-items:center;gap:8px}
           <span id="hk-kurulum-yazi">Ev kurulumu</span></a>
         <a role="menuitem" id="hk-cihaz" href="cihaz-ekle.html" hidden>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>Cihaz ekle</a>
+        <a role="menuitem" id="hk-kayak" href="/snowboard/#yonetim" hidden>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20 21 4M5 14l3 3M14 5l3 3"/><circle cx="17" cy="16" r="2.5"/></svg>Snowboard onayları</a>
         <button type="button" role="menuitem" id="hk-gorunum">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>Görünüm</button>
         <button type="button" role="menuitem" id="hk-sifre">
@@ -1215,7 +1217,7 @@ function uygulamayiAc(k, onbellekten){
   $("hk-btn").setAttribute("aria-label", `${k.ad}, hesap menüsü`);
   $("hk-tam").textContent = k.ad;
   $("hk-rol").textContent = `@${k.kullanici} · ${ROL_AD[k.rol] || k.rol}`;
-  $("hk-kul").hidden = !yon; $("hk-cihaz").hidden = !yon;
+  $("hk-kul").hidden = !yon; $("hk-cihaz").hidden = !yon; $("hk-kayak").hidden = !(yon && (!window.hesap || hesap.anaEv()));
   /* Yönetici: ana evde "Yeni ev daveti", sihirbazla kurulan evde "Ev kurulumu" (ayarları sonradan değiştirmek için) */
   $("hk-kurulum").hidden = !yon;
   $("hk-kurulum-yazi").textContent = window.hesap && hesap.anaEv() ? "Yeni ev daveti" : "Ev kurulumu";

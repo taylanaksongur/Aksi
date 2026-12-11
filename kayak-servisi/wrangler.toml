@@ -1,0 +1,15 @@
+# Aksi Kayak (snowboard) konum servisi. Ayrı Cloudflare hesabında (aksisystems) çalışır; ev kotasını etkilemez.
+# Cloudflare'in GitHub bağlantısıyla (Workers Builds) bu klasörden yüklenir; API anahtarı gerekmez.
+# Gizli değer yok: VAPID anahtarı servis ilk açılışta kendisi üretip Durable Object'te saklar.
+name = "aksi-kayak"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "KAYAK"
+class_name = "KayakDeposu"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["KayakDeposu"]
