@@ -51,7 +51,7 @@ export class KayakDeposu {
   constructor(state, env) {
     this.state = state; this.env = env;
     this.kisiler = new Map(); this.olaylar = []; this.ayar = { ...VARSAYILAN_AYAR };
-    this.yPush = []; this.kuyruk = {}; this.onayliAdlar = []; this.mesajlar = []; this.sayac = { gun: '', n: 0 }; this.vapid = null;
+    this.yPush = []; this.kuyruk = {}; this.onayliAdlar = []; this.mesajlar = []; this.silinen = []; this.sayac = { gun: '', n: 0 }; this.vapid = null;
     this.yoneticiOnbellek = new Map();
     state.blockConcurrencyWhile(async () => {
       const hepsi = await state.storage.list();
@@ -65,6 +65,7 @@ export class KayakDeposu {
         else if (a === 'vapid') this.vapid = d;
         else if (a === 'onayli-adlar') this.onayliAdlar = d;
         else if (a === 'mesajlar') this.mesajlar = d;
+        else if (a === 'silinen') this.silinen = d;
       }
       // Eski kayıtlar: onaylı kişilerin adları da hatırlanır.
       for (const k of this.kisiler.values()) if (k.durum === 'onayli' && !this.onayliAdlar.includes(adAnahtar(k.ad))) this.onayliAdlar.push(adAnahtar(k.ad));
@@ -117,6 +118,14 @@ export class KayakDeposu {
     if (ben.durum !== 'onayli') throw new Hata(403, 'Onay bekleniyor');
     if (yol === '/harita' && m === 'GET') return this.json(200, this.harita(ben, simdi, Number(url.searchParams.get('ms')) || 0));
     if (yol === '/mesaj' && m === 'POST') return this.mesajEkle(ben, await this.govde(istek), simdi);
+    if (yol === '/mesaj-sil' && m === 'POST') {
+      const { id } = await this.govde(istek);
+      const x = this.mesajlar.find((y) => y.id === id);
+      if (!x) return this.json(200, { ok: true });
+      if (x.kimden !== ben.id) throw new Hata(403, 'Yalnız kendi mesajını silebilirsin');
+      await this.mesajSil(id, simdi);
+      return this.json(200, { ok: true });
+    }
     if (yol === '/ses' && m === 'POST') return this.sesEkle(ben, istek, url, simdi);
     if (yol.startsWith('/ses/') && m === 'GET') {
       const id = yol.slice(5);
@@ -252,7 +261,7 @@ export class KayakDeposu {
     }
     this.olaylar = this.olaylar.filter((o) => simdi - o.zaman < 3 * 3600000);
     this.mesajlar = this.mesajlar.filter((x) => simdi - x.zaman < 24 * 3600000);
-    return { simdi, ben: ben.id, kisiler, olaylar: this.olaylar, bitti: !!this.ayar.bitti, mesajlar: this.mesajlar.filter((x) => x.zaman > ms) };
+    return { simdi, ben: ben.id, kisiler, olaylar: this.olaylar, bitti: !!this.ayar.bitti, mesajlar: this.mesajlar.filter((x) => x.zaman > ms), silinen: this.silinen.map((x) => x.id) };
   }
 
   async olayEkle(ben, g, simdi) {
@@ -287,6 +296,15 @@ export class KayakDeposu {
     await this.mesajKaydet(o, simdi);
     await this.sohbetBildir(ben, (o.lat != null ? '📍 ' : '') + metin);
     return this.json(201, o);
+  }
+
+  async mesajSil(id, simdi) {
+    const x = this.mesajlar.find((y) => y.id === id);
+    if (!x) return;
+    if (x.ses) await this.state.storage.delete('ses:' + id);
+    this.mesajlar = this.mesajlar.filter((y) => y.id !== id);
+    this.silinen = [...this.silinen.filter((y) => simdi - y.zaman < 24 * 3600000), { id, zaman: simdi }].slice(-300);
+    await this.state.storage.put('mesajlar', this.mesajlar); await this.state.storage.put('silinen', this.silinen);
   }
 
   async mesajKaydet(o, simdi) {
@@ -358,6 +376,7 @@ export class KayakDeposu {
       this.olaylar = this.olaylar.filter((o) => o.kimden !== g.id); await this.state.storage.put('olaylar', this.olaylar);
       return this.json(200, { ok: true });
     }
+    if (yol === '/y/mesaj-sil') { await this.mesajSil(String(g.id || ''), simdi); return this.json(200, { ok: true }); }
     if (yol === '/y/olay-kapat') {
       this.olaylar = this.olaylar.filter((x) => x.id !== g.id); await this.state.storage.put('olaylar', this.olaylar);
       return this.json(200, { ok: true });
@@ -378,7 +397,7 @@ export class KayakDeposu {
       if (g.onay !== 'SİL') throw new Hata(400, 'Onay metni eksik');
       for (const id of this.kisiler.keys()) await this.state.storage.delete('k:' + id);
       for (const x of this.mesajlar) if (x.ses) await this.state.storage.delete('ses:' + x.id);
-      this.kisiler.clear(); this.olaylar = []; this.kuyruk = {}; this.mesajlar = []; await this.state.storage.put('mesajlar', []);
+      this.kisiler.clear(); this.olaylar = []; this.kuyruk = {}; this.mesajlar = []; this.silinen = []; await this.state.storage.put('mesajlar', []); await this.state.storage.put('silinen', []);
       await this.state.storage.put('olaylar', []); await this.state.storage.put('kuyruk', {});
       this.ayar = { ...this.ayar, bitti: true }; await this.state.storage.put('ayar', this.ayar);
       return this.json(200, { ok: true });
