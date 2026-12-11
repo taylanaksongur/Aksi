@@ -31,7 +31,7 @@ input{min-height:44px;padding:0 12px;border-radius:11px;border:1px solid var(--l
 small{color:var(--muted)}
 </style>
 <script src="/Aksi/hesap.js"></script>
-<script src="/Tekne-panel/kamera-canvas.js?v=7" defer></script>
+<script src="/Tekne-panel/kamera-canvas.js?v=8" defer></script>
 <script src="/Tekne-panel/tanima.js" defer></script>
 </head><body><main>
 <header><a class="geri" href="/Aksi/">‹ Aksi</a><h1>Canlı Yayın</h1></header>
@@ -43,7 +43,7 @@ small{color:var(--muted)}
 <input id="url" type="url" placeholder="https://…/yayin.m3u8" required aria-label="Yayın adresi" autocapitalize="off" autocorrect="off">
 <button class="ana">Kaydet</button>
 <button type="button" id="bVarsayilan" hidden>Bu listeyi herkese varsayılan yap</button>
-<small>Sürüm 10 · https ile başlayan .m3u8, .mp4 ya da YouTube adresi (YouTube ev bilgisayarı açıkken Canvas'ta açılır). Canvas'ta ses yalnız canlı (.m3u8) yayında.</small><small id="esit" role="status"></small></form>
+<small>Sürüm 11 · https ile başlayan .m3u8, .mp4 ya da YouTube adresi (YouTube ev bilgisayarı açıkken Canvas'ta açılır). Canvas'ta ses yalnız canlı (.m3u8) yayında.</small><small id="esit" role="status"></small></form>
 </main>
 <script>
 addEventListener('DOMContentLoaded',()=>{
@@ -105,7 +105,7 @@ function oynat(){if(!secili)return;dur();const benim=no,url=secili.url;mesaj('Ba
   ac(url,benim,!/\.(mp4|mov|webm)(\?|$)/i.test(url))}
 function ac(url,benim,canli){
   if(A.canvas&&window.KameraCanvas&&KameraCanvas.destek()){
-    kc=KameraCanvas.ac({url,kap:ekran,canli,ses:true,sesAcik:A.ses,sesSeviye:A.sesSev/100,
+    kc=KameraCanvas.ac({url,kap:ekran,canli,ses:true,sesAcik:A.ses,canliGeri:ARACILAR.some(x=>url.startsWith(x))?10:6,sesSeviye:A.sesSev/100,
       ciz:(g,W,H)=>{if(A.tani&&window.AksiTanima)(iz||(iz=A.guclu?AksiTanima.izleGuclu(m=>{if(m.hata)mesaj('Güçlü model çalışmadı: '+m.hata)}):AksiTanima.izle(()=>mesaj('Tanıma modeli yüklenemedi')))).ciz(g,W,H)},
       durum:(t,b)=>{if(benim!==no)return;if(t==='oynuyor'){mesaj('');oran(b.w,b.h)}else if(t==='ses'){dugme();if(b.neden==='cozemiyor'&&A.ses&&!sesUyarildi){sesUyarildi=true;gecici('Bu cihaz yayının sesini çözemiyor; sesi duymak için Canvas\'ı kapat.')}}else if(t==='hata'){video(url,'Canvas açılamadı (sunucu izin vermiyor olabilir); normal görüntü, tanıma yok.')}}})}
   else video(url);
