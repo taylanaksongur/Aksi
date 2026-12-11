@@ -117,6 +117,14 @@ export class KayakDeposu {
     if (ben.durum !== 'onayli') throw new Hata(403, 'Onay bekleniyor');
     if (yol === '/harita' && m === 'GET') return this.json(200, this.harita(ben, simdi, Number(url.searchParams.get('ms')) || 0));
     if (yol === '/mesaj' && m === 'POST') return this.mesajEkle(ben, await this.govde(istek), simdi);
+    if (yol === '/ses' && m === 'POST') return this.sesEkle(ben, istek, url, simdi);
+    if (yol.startsWith('/ses/') && m === 'GET') {
+      const id = yol.slice(5);
+      const x = this.mesajlar.find((y) => y.id === id && y.ses);
+      const veri = x && await this.state.storage.get('ses:' + id);
+      if (!veri) throw new Hata(404, 'Ses bulunamadı');
+      return new Response(veri, { headers: { 'Content-Type': x.ses.tur, 'Cache-Control': 'private, max-age=86400' } });
+    }
     if (yol === '/konum' && m === 'POST') {
       const g = await this.govde(istek);
       // OwnTracks son bir dakikada gönderdiyse web konumu yok sayılır (çift iz olmasın).
@@ -276,12 +284,39 @@ export class KayakDeposu {
     const o = { id: hex(rastgele(5)), kimden: ben.id, ad: ben.ad, renk: ben.renk, tid: ben.tid, metin, zaman: simdi };
     const lat = sayi(g.lat, -90, 90), lon = sayi(g.lon, -180, 180);
     if (lat != null && lon != null) { o.lat = +lat.toFixed(6); o.lon = +lon.toFixed(6); }
-    this.mesajlar = [...this.mesajlar.filter((x) => simdi - x.zaman < 24 * 3600000), o].slice(-200);
+    await this.mesajKaydet(o, simdi);
+    await this.sohbetBildir(ben, (o.lat != null ? '📍 ' : '') + metin);
+    return this.json(201, o);
+  }
+
+  async mesajKaydet(o, simdi) {
+    const hepsi = [...this.mesajlar, o], kalan = hepsi.filter((x) => simdi - x.zaman < 24 * 3600000).slice(-200);
+    const kalanId = new Set(kalan.map((x) => x.id));
+    for (const x of hepsi) if (x.ses && !kalanId.has(x.id)) await this.state.storage.delete('ses:' + x.id);
+    this.mesajlar = kalan;
     await this.state.storage.put('mesajlar', this.mesajlar);
-    // Herkese tek bildirim etiketi: yeni mesaj eskisinin üzerine yazılır. Kişi başına en yeni abonelik.
+  }
+
+  // Herkese tek bildirim etiketi: yeni mesaj eskisinin üzerine yazılır. Kişi başına en yeni abonelik.
+  async sohbetBildir(ben, metin) {
     const uclar = [];
     for (const k of this.kisiler.values()) if (k.durum === 'onayli' && k.id !== ben.id && (k.push || [])[0]) uclar.push(k.push[0]);
-    await this.gonder(uclar, { baslik: '💬 ' + ben.ad, metin: (o.lat != null ? '📍 ' : '') + metin, etiket: 'sohbet', url: '/snowboard/#sohbet' });
+    await this.gonder(uclar, { baslik: '💬 ' + ben.ad, metin, etiket: 'sohbet', url: '/snowboard/#sohbet' });
+  }
+
+  // Bas-konuş: en fazla ~15 sn ses (gövde ham ses verisi). 24 saat saklanır.
+  async sesEkle(ben, istek, url, simdi) {
+    const tur = (istek.headers.get('Content-Type') || '').split(';')[0].trim();
+    if (!/^audio\/(mp4|webm|ogg|aac|mpeg)$/.test(tur)) throw new Hata(415, 'Desteklenmeyen ses türü');
+    const veri = await istek.arrayBuffer();
+    if (veri.byteLength < 500) throw new Hata(400, 'Kayıt çok kısa');
+    if (veri.byteLength > 400000) throw new Hata(413, 'Kayıt çok uzun');
+    if (this.mesajlar.some((x) => x.kimden === ben.id && simdi - x.zaman < 1500)) throw new Hata(429, 'Biraz bekle');
+    const sure = Math.max(1, Math.min(30, Math.round((Number(url.searchParams.get('sure')) || 0) / 1000)));
+    const o = { id: hex(rastgele(5)), kimden: ben.id, ad: ben.ad, renk: ben.renk, tid: ben.tid, metin: '🎤 Sesli mesaj', ses: { tur, sure }, zaman: simdi };
+    await this.state.storage.put('ses:' + o.id, veri);
+    await this.mesajKaydet(o, simdi);
+    await this.sohbetBildir(ben, '🎤 Sesli mesaj (' + sure + ' sn)');
     return this.json(201, o);
   }
 
@@ -342,7 +377,8 @@ export class KayakDeposu {
     if (yol === '/y/sifirla') {
       if (g.onay !== 'SİL') throw new Hata(400, 'Onay metni eksik');
       for (const id of this.kisiler.keys()) await this.state.storage.delete('k:' + id);
-      this.kisiler.clear(); this.olaylar = []; this.kuyruk = {};
+      for (const x of this.mesajlar) if (x.ses) await this.state.storage.delete('ses:' + x.id);
+      this.kisiler.clear(); this.olaylar = []; this.kuyruk = {}; this.mesajlar = []; await this.state.storage.put('mesajlar', []);
       await this.state.storage.put('olaylar', []); await this.state.storage.put('kuyruk', {});
       this.ayar = { ...this.ayar, bitti: true }; await this.state.storage.put('ayar', this.ayar);
       return this.json(200, { ok: true });
