@@ -26,6 +26,7 @@ const sayi = (v, min, max) => { const n = Number(v); return Number.isFinite(n) &
 const saatDakika = (s) => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
 // Türkiye yaz saati uygulamıyor: sabit UTC+3.
 const trDakika = (t) => { const d = new Date(t + 3 * 3600000); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
+const adAnahtar = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('tr');
 const trGun = (t) => new Date(t + 3 * 3600000).toISOString().slice(0, 10);
 
 function corsBasliklari(istek) {
@@ -50,7 +51,7 @@ export class KayakDeposu {
   constructor(state, env) {
     this.state = state; this.env = env;
     this.kisiler = new Map(); this.olaylar = []; this.ayar = { ...VARSAYILAN_AYAR };
-    this.yPush = []; this.kuyruk = {}; this.sayac = { gun: '', n: 0 }; this.vapid = null;
+    this.yPush = []; this.kuyruk = {}; this.onayliAdlar = []; this.sayac = { gun: '', n: 0 }; this.vapid = null;
     this.yoneticiOnbellek = new Map();
     state.blockConcurrencyWhile(async () => {
       const hepsi = await state.storage.list();
@@ -62,7 +63,10 @@ export class KayakDeposu {
         else if (a === 'kuyruk') this.kuyruk = d;
         else if (a === 'sayac') this.sayac = d;
         else if (a === 'vapid') this.vapid = d;
+        else if (a === 'onayli-adlar') this.onayliAdlar = d;
       }
+      // Eski kayıtlar: onaylı kişilerin adları da hatırlanır.
+      for (const k of this.kisiler.values()) if (k.durum === 'onayli' && !this.onayliAdlar.includes(adAnahtar(k.ad))) this.onayliAdlar.push(adAnahtar(k.ad));
     });
   }
 
@@ -151,20 +155,39 @@ export class KayakDeposu {
     if (this.ayar.bitti) throw new Hata(403, 'Takip şu an kapalı');
     let ad = String(g.ad || '').replace(/\s+/g, ' ').trim().slice(0, 24);
     if (ad.length < 2) throw new Hata(400, 'Adını yaz');
+    // Daha önce onaylanmış isim: onay beklemeden girer. Aynı adla kayıt varsa o kayıt bu cihaza geçer
+    // (yeni anahtar; eski cihazdaki OwnTracks bir sonraki gönderimde sessize alınır).
+    if (this.onayliAdlar.includes(adAnahtar(ad))) {
+      const anahtar = b64url(rastgele(18));
+      const eski = [...this.kisiler.values()].find((k) => adAnahtar(k.ad) === adAnahtar(ad));
+      if (eski) {
+        eski.anahtarHash = await sha256(anahtar); eski.durum = 'onayli'; eski.otImza = null; eski.push = [];
+        await this.kaydet(eski);
+        return this.json(200, { id: eski.id, anahtar, ad: eski.ad, durum: 'onayli' });
+      }
+      const k = await this.yeniKisi(ad, anahtar, 'onayli', simdi);
+      return this.json(201, { id: k.id, anahtar, ad: k.ad, durum: 'onayli' });
+    }
     if (this.kisiler.size >= EN_FAZLA_KISI) throw new Hata(429, 'Grup dolu');
     const adlar = new Set([...this.kisiler.values()].map((k) => k.ad.toLocaleLowerCase('tr')));
     let aday = ad, i = 2;
     while (adlar.has(aday.toLocaleLowerCase('tr'))) aday = ad + ' ' + i++;
     ad = aday;
-    const id = hex(rastgele(6)), anahtar = b64url(rastgele(18));
+    const anahtar = b64url(rastgele(18));
+    const k = await this.yeniKisi(ad, anahtar, 'bekliyor', simdi);
+    await this.yoneticiyeBildir({ baslik: 'Kayak: yeni katılım', metin: ad + ' onay bekliyor', etiket: 'katilim', url: '/snowboard/#yonetim' });
+    return this.json(201, { id: k.id, anahtar, ad, durum: 'bekliyor' });
+  }
+
+  async yeniKisi(ad, anahtar, durum, simdi) {
+    const id = hex(rastgele(6));
     const kullanilan = new Set([...this.kisiler.values()].map((k) => k.renk));
     const renk = RENKLER.find((r) => !kullanilan.has(r)) || RENKLER[this.kisiler.size % RENKLER.length];
     const parca = ad.split(' ').filter(Boolean);
     const tid = ((parca[0] || '?')[0] + ((parca[1] || parca[0] || '?')[parca[1] ? 0 : 1] || '')).toLocaleUpperCase('tr');
-    const k = { id, ad, anahtarHash: await sha256(anahtar), durum: 'bekliyor', renk, tid, kayit: simdi, gizli: false, son: null, iz: [], push: [] };
+    const k = { id, ad, anahtarHash: await sha256(anahtar), durum, renk, tid, kayit: simdi, gizli: false, son: null, iz: [], push: [] };
     this.kisiler.set(id, k); await this.kaydet(k);
-    await this.yoneticiyeBildir({ baslik: 'Kayak: yeni katılım', metin: ad + ' onay bekliyor', etiket: 'katilim', url: '/snowboard/#yonetim' });
-    return this.json(201, { id, anahtar, ad });
+    return k;
   }
 
   // ---------- OwnTracks ----------
@@ -262,17 +285,20 @@ export class KayakDeposu {
     if (!(await this.yonetici(istek))) throw new Hata(401, 'Yönetici girişi gerekli (Aksi)');
     if (yol === '/y/liste' && m === 'GET') {
       const kisiler = [...this.kisiler.values()].map((k) => ({ id: k.id, ad: k.ad, durum: k.durum, renk: k.renk, tid: k.tid, kayit: k.kayit, gizli: !!k.gizli, son: k.son, bildirim: (k.push || []).length > 0 }));
-      return this.json(200, { kisiler, ayar: this.ayar, istekBugun: this.sayac.n, sigorta: KOTA_SIGORTA, mod: this.istenenMod(simdi) });
+      return this.json(200, { kisiler, onayliAdlar: this.onayliAdlar.length, ayar: this.ayar, istekBugun: this.sayac.n, sigorta: KOTA_SIGORTA, mod: this.istenenMod(simdi) });
     }
     if (m !== 'POST') throw new Hata(404, 'Bulunamadı');
     const g = await this.govde(istek);
     if (yol === '/y/onay') {
       const k = this.kisiler.get(g.id); if (!k) throw new Hata(404, 'Kişi yok');
       k.durum = 'onayli'; await this.kaydet(k);
+      if (!this.onayliAdlar.includes(adAnahtar(k.ad))) { this.onayliAdlar.push(adAnahtar(k.ad)); await this.state.storage.put('onayli-adlar', this.onayliAdlar); }
       return this.json(200, { ok: true });
     }
     if (yol === '/y/sil') {
-      if (!this.kisiler.has(g.id)) throw new Hata(404, 'Kişi yok');
+      const silinen = this.kisiler.get(g.id);
+      if (!silinen) throw new Hata(404, 'Kişi yok');
+      this.onayliAdlar = this.onayliAdlar.filter((a) => a !== adAnahtar(silinen.ad)); await this.state.storage.put('onayli-adlar', this.onayliAdlar);
       this.kisiler.delete(g.id); await this.state.storage.delete('k:' + g.id);
       this.olaylar = this.olaylar.filter((o) => o.kimden !== g.id); await this.state.storage.put('olaylar', this.olaylar);
       return this.json(200, { ok: true });
