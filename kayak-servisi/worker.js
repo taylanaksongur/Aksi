@@ -14,9 +14,7 @@ const KOTA_SIGORTA = 40000;
 const EN_FAZLA_KISI = 60;
 const RENKLER = ['#4fc3ff', '#ffbf5e', '#36d39a', '#ff6b81', '#b388ff', '#ff9f43', '#00e5c7', '#f78fb3', '#c8e65a', '#7aa2ff',
   '#ffd166', '#ef476f', '#06d6a0', '#a0e7e5', '#ff8fab', '#9b5de5', '#f15bb5', '#fee440', '#00bbf9', '#e07a5f'];
-const VARSAYILAN_AYAR = { acilis: '09:00', kapanis: '17:00', aralik: 30, mesafe: 50, bitis: null, bitti: false, airtagler: [] };
-// Apple 'Öğe Konumunu Paylaş' linki (konum Apple'ın sayfasında görünür; servis okumaz, yalnız onaylı katılımcılara iletir).
-const AIRTAG_LINK = /^https:\/\/find\.apple\.com\/item\?i=[A-Za-z0-9-]{8,64}#k:[A-Za-z0-9+\/=_-]{8,128}$/;
+const VARSAYILAN_AYAR = { acilis: '09:00', kapanis: '17:00', aralik: 30, mesafe: 50, bitis: null, bitti: false };
 
 class Hata extends Error { constructor(durum, mesaj) { super(mesaj); this.durum = durum; } }
 
@@ -243,7 +241,7 @@ export class KayakDeposu {
       kisiler.push({ id: k.id, ad: k.ad, renk: k.renk, tid: k.tid, gizli: !!k.gizli, son: k.son, iz: (k.iz || []).filter((p) => simdi - p[2] < IZ_SURE) });
     }
     this.olaylar = this.olaylar.filter((o) => simdi - o.zaman < 3 * 3600000);
-    return { simdi, ben: ben.id, kisiler, olaylar: this.olaylar, bitti: !!this.ayar.bitti, airtagler: this.ayar.airtagler || [] };
+    return { simdi, ben: ben.id, kisiler, olaylar: this.olaylar, bitti: !!this.ayar.bitti };
   }
 
   async olayEkle(ben, g, simdi) {
@@ -317,14 +315,6 @@ export class KayakDeposu {
       if (g.mesafe != null) { const v = sayi(g.mesafe, 10, 1000); if (v == null) throw new Hata(400, 'Mesafe 10–1000 m'); a.mesafe = Math.round(v); }
       if ('bitis' in g) a.bitis = g.bitis ? sayi(g.bitis, simdi - 86400000, simdi + 400 * 86400000) : null;
       if ('bitti' in g) a.bitti = !!g.bitti;
-      if (Array.isArray(g.airtagler)) {
-        if (g.airtagler.length > 6) throw new Hata(400, 'En fazla 6 AirTag');
-        a.airtagler = g.airtagler.map((t) => {
-          const ad = String((t && t.ad) || '').replace(/\s+/g, ' ').trim().slice(0, 24), link = String((t && t.link) || '').trim();
-          if (ad.length < 1 || !AIRTAG_LINK.test(link)) throw new Hata(400, 'AirTag adı ya da linki geçersiz (find.apple.com/item… olmalı)');
-          return { ad, link, eklendi: (t && t.eklendi) || Date.now() };
-        });
-      }
       if (a.bitis && a.bitis > simdi && g.bitti !== true) a.bitti = false;
       this.ayar = a; await this.state.storage.put('ayar', a);
       return this.json(200, { ayar: a, mod: this.istenenMod(simdi) });
