@@ -1,7 +1,7 @@
 # Aksi Kayak (snowboard) konum servisi. Ayrı Cloudflare hesabında (aksisystems) çalışır; ev kotasını etkilemez.
 # Cloudflare'in GitHub bağlantısıyla (Workers Builds) bu klasörden yüklenir; API anahtarı gerekmez.
 # Gizli değer yok: VAPID anahtarı servis ilk açılışta kendisi üretip Durable Object'te saklar.
-name = "aksi-kayak"
+name = "aksi"   # Cloudflare proje adıyla aynı olmalı (aksi.aksisystems.workers.dev)
 main = "worker.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
