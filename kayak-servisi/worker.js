@@ -51,7 +51,7 @@ export class KayakDeposu {
   constructor(state, env) {
     this.state = state; this.env = env;
     this.kisiler = new Map(); this.olaylar = []; this.ayar = { ...VARSAYILAN_AYAR };
-    this.yPush = []; this.kuyruk = {}; this.onayliAdlar = []; this.sayac = { gun: '', n: 0 }; this.vapid = null;
+    this.yPush = []; this.kuyruk = {}; this.onayliAdlar = []; this.mesajlar = []; this.sayac = { gun: '', n: 0 }; this.vapid = null;
     this.yoneticiOnbellek = new Map();
     state.blockConcurrencyWhile(async () => {
       const hepsi = await state.storage.list();
@@ -64,6 +64,7 @@ export class KayakDeposu {
         else if (a === 'sayac') this.sayac = d;
         else if (a === 'vapid') this.vapid = d;
         else if (a === 'onayli-adlar') this.onayliAdlar = d;
+        else if (a === 'mesajlar') this.mesajlar = d;
       }
       // Eski kayıtlar: onaylı kişilerin adları da hatırlanır.
       for (const k of this.kisiler.values()) if (k.durum === 'onayli' && !this.onayliAdlar.includes(adAnahtar(k.ad))) this.onayliAdlar.push(adAnahtar(k.ad));
@@ -114,7 +115,8 @@ export class KayakDeposu {
       return this.json(200, { durum: ben.durum, ad: ben.ad, renk: ben.renk, tid: ben.tid, gizli: !!ben.gizli, bitti: !!this.ayar.bitti, otAyar: this.otAyar(simdi) });
     }
     if (ben.durum !== 'onayli') throw new Hata(403, 'Onay bekleniyor');
-    if (yol === '/harita' && m === 'GET') return this.json(200, this.harita(ben, simdi));
+    if (yol === '/harita' && m === 'GET') return this.json(200, this.harita(ben, simdi, Number(url.searchParams.get('ms')) || 0));
+    if (yol === '/mesaj' && m === 'POST') return this.mesajEkle(ben, await this.govde(istek), simdi);
     if (yol === '/konum' && m === 'POST') {
       const g = await this.govde(istek);
       // OwnTracks son bir dakikada gönderdiyse web konumu yok sayılır (çift iz olmasın).
@@ -234,14 +236,15 @@ export class KayakDeposu {
     await this.kaydet(ben);
   }
 
-  harita(ben, simdi) {
+  harita(ben, simdi, ms) {
     const kisiler = [];
     for (const k of this.kisiler.values()) {
       if (k.durum !== 'onayli' || (k.gizli && k.id !== ben.id)) continue;
       kisiler.push({ id: k.id, ad: k.ad, renk: k.renk, tid: k.tid, gizli: !!k.gizli, son: k.son, iz: (k.iz || []).filter((p) => simdi - p[2] < IZ_SURE) });
     }
     this.olaylar = this.olaylar.filter((o) => simdi - o.zaman < 3 * 3600000);
-    return { simdi, ben: ben.id, kisiler, olaylar: this.olaylar, bitti: !!this.ayar.bitti };
+    this.mesajlar = this.mesajlar.filter((x) => simdi - x.zaman < 24 * 3600000);
+    return { simdi, ben: ben.id, kisiler, olaylar: this.olaylar, bitti: !!this.ayar.bitti, mesajlar: this.mesajlar.filter((x) => x.zaman > ms) };
   }
 
   async olayEkle(ben, g, simdi) {
@@ -262,6 +265,23 @@ export class KayakDeposu {
     for (const k of this.kisiler.values()) if (k.durum === 'onayli' && k.id !== ben.id) uclar.push(...(k.push || []));
     if (tur === 'acil') uclar.push(...this.yPush);
     await this.gonder([...new Set(uclar)], ileti);
+    return this.json(201, o);
+  }
+
+  // ---------- sohbet ----------
+  async mesajEkle(ben, g, simdi) {
+    const metin = String(g.metin || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+    if (!metin) throw new Hata(400, 'Mesaj boş');
+    if (this.mesajlar.some((x) => x.kimden === ben.id && simdi - x.zaman < 1500)) throw new Hata(429, 'Biraz bekle');
+    const o = { id: hex(rastgele(5)), kimden: ben.id, ad: ben.ad, renk: ben.renk, tid: ben.tid, metin, zaman: simdi };
+    const lat = sayi(g.lat, -90, 90), lon = sayi(g.lon, -180, 180);
+    if (lat != null && lon != null) { o.lat = +lat.toFixed(6); o.lon = +lon.toFixed(6); }
+    this.mesajlar = [...this.mesajlar.filter((x) => simdi - x.zaman < 24 * 3600000), o].slice(-200);
+    await this.state.storage.put('mesajlar', this.mesajlar);
+    // Herkese tek bildirim etiketi: yeni mesaj eskisinin üzerine yazılır. Kişi başına en yeni abonelik.
+    const uclar = [];
+    for (const k of this.kisiler.values()) if (k.durum === 'onayli' && k.id !== ben.id && (k.push || [])[0]) uclar.push(k.push[0]);
+    await this.gonder(uclar, { baslik: '💬 ' + ben.ad, metin: (o.lat != null ? '📍 ' : '') + metin, etiket: 'sohbet', url: '/snowboard/#sohbet' });
     return this.json(201, o);
   }
 
@@ -348,6 +368,7 @@ export class KayakDeposu {
   async yoneticiyeBildir(ileti) { if (this.yPush.length) await this.gonder(this.yPush, ileti); }
   async gonder(uclar, ileti) {
     if (!uclar.length) return;
+    uclar = uclar.slice(0, 45); // Workers ücretsiz planda istek başına 50 alt istek sınırı
     const v = await this.vapidAl();
     const anahtar = await crypto.subtle.importKey('jwk', v.ozel, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
     const imzalar = {};
