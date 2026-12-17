@@ -32,7 +32,15 @@ a{color:#4fc3ff}
 <body>
 <div class="kutu">
  <h1>Kayak sertifikası — Mac'siz</h1>
- <p class="alt">Bu sayfayı <b>bilgisayarda</b> aç ve iş bitene kadar aynı tarayıcıda kal. Gizli anahtar yalnız bu tarayıcıda üretilir ve saklanır; hiçbir yere gönderilmez.</p>
+ <div class="kart" style="border-color:var(--sari)"><b>📱 iPhone'dan yapıyorsan</b>
+  <ol class="alt">
+   <li>Hepsini <b>Safari</b>'de, bu sayfayı kapatmadan yap (anahtar Safari'de saklanıyor). Özel Sekme kullanma.</li>
+   <li>İnen dosyalar <b>Dosyalar → İndirilenler</b>'e gider; Apple'a ve bu sayfaya oradan seçersin.</li>
+   <li>Apple'da <b>Download</b>'a basınca “profil yükle” ya da önizleme açılırsa: geri dön, <b>Download</b>'a <b>uzun bas → Bağlantılı Dosyayı İndir</b>. Profil yükleme isterse <b>Yoksay</b>.</li>
+   <li>GitHub'daki değerleri yapıştırmak için github.com'u Safari'de aç (GitHub uygulamasında bu ayar yok).</li>
+  </ol>
+ </div>
+ <p class="alt">Bilgisayarda da yapılabilir; iş bitene kadar aynı tarayıcıda kal. Gizli anahtar yalnız bu tarayıcıda üretilir ve saklanır; hiçbir yere gönderilmez.</p>
 
  <div class="kart" id="k1">
   <h2>1. Sertifika isteği (CSR) oluştur</h2>
@@ -49,7 +57,7 @@ a{color:#4fc3ff}
    <li>1. adımda inen <code>aksi-kayak.certSigningRequest</code> dosyasını yükle → Continue → <b>Download</b> (<code>distribution.cer</code>).</li>
   </ol>
   <p class="alt">İnen .cer dosyasını seç:</p>
-  <input type="file" id="cer" accept=".cer,.crt,.der">
+  <input type="file" id="cer">
   <div id="cer-durum" class="alt"></div>
  </div>
 
@@ -69,7 +77,7 @@ a{color:#4fc3ff}
    <li><a href="https://developer.apple.com/account/resources/profiles/add" target="_blank" rel="noopener">Profiles → +</a> → <b>Ad Hoc</b> → App ID: Kayak → sertifika: 2. adımdaki → <b>Select All</b> cihazlar → ad: <code>Kayak Ad Hoc</code> → Generate → Download.</li>
   </ol>
   <p class="alt">İnen .mobileprovision dosyasını seç:</p>
-  <input type="file" id="profil" accept=".mobileprovision">
+  <input type="file" id="profil">
   <div id="profil-bilgi" class="alt"></div>
  </div>
 
@@ -97,7 +105,7 @@ a{color:#4fc3ff}
 const $ = (s) => document.querySelector(s);
 const ls = { al: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, koy: (k, v) => { try { localStorage.setItem(k, v); } catch { } } };
 const deger = {};
-const indir = (ad, veri, tur) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([veri], { type: tur || 'application/octet-stream' })); a.download = ad; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+const indir = (ad, veri) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([veri], { type: 'application/octet-stream' })); a.download = ad; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
 const binToU8 = (s) => Uint8Array.from(s, (c) => c.charCodeAt(0) & 255);
 const u8ToBin = (u) => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return s; };
 
@@ -105,7 +113,7 @@ function anahtarDurum() {
   const pem = ls.al('kayak-anahtar');
   $('#csr-durum').innerHTML = pem ? '<span class="ok">✓ Anahtar bu tarayıcıda hazır.</span> CSR\'yi yeniden indirmek için: <button class="dugme" id="csr-tekrar">CSR indir</button>' : '';
   $('#k1').classList.toggle('tamam', !!pem);
-  const t = $('#csr-tekrar'); if (t) t.onclick = () => indir('aksi-kayak.certSigningRequest', ls.al('kayak-csr'), 'application/pkcs10');
+  const t = $('#csr-tekrar'); if (t) t.onclick = () => indir('aksi-kayak.certSigningRequest', ls.al('kayak-csr'));
 }
 anahtarDurum();
 $('#eposta').value = ls.al('kayak-eposta') || '';
@@ -123,7 +131,7 @@ $('#csr-olustur').onclick = () => {
     csr.sign(k.privateKey, forge.md.sha256.create());
     const csrPem = forge.pki.certificationRequestToPem(csr);
     ls.koy('kayak-anahtar', forge.pki.privateKeyToPem(k.privateKey)); ls.koy('kayak-csr', csrPem); ls.koy('kayak-eposta', ep);
-    indir('aksi-kayak.certSigningRequest', csrPem, 'application/pkcs10');
+    indir('aksi-kayak.certSigningRequest', csrPem);
     anahtarDurum();
   }, 50);
 };
@@ -171,7 +179,7 @@ document.querySelectorAll('[data-k]').forEach((b) => b.onclick = async () => {
   try { await navigator.clipboard.writeText(v); b.textContent = 'Kopyalandı ✓'; setTimeout(() => b.textContent = 'Kopyala', 2000); }
   catch { prompt('Kopyala:', v); }
 });
-$('#p12-indir').onclick = () => { if (!deger.p12Dosya) { alert('Önce 2. adımı tamamla'); return; } indir('aksi-kayak.p12', deger.p12Dosya, 'application/x-pkcs12'); alert('Şifre: ' + deger.sifre + '\nBunu da bir yere not et.'); };
+$('#p12-indir').onclick = () => { if (!deger.p12Dosya) { alert('Önce 2. adımı tamamla'); return; } indir('aksi-kayak.p12', deger.p12Dosya); alert('Şifre: ' + deger.sifre + '\nBunu da bir yere not et.'); };
 </script>
 </body>
 </html>
