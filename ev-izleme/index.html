@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f1430"><title>Ev izleme</title><link rel="icon" href="data:,">
+<style>
+:root{--bg:#0f1430;--panel:#181f45;--panel-2:#20295a;--line:#2c3670;--fg:#e8ecff;--muted:#a0a8d8;--accent:#4a63ff;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 'IBM Plex Sans',"Segoe UI",system-ui,sans-serif}
+button,select,input[type=text],input[type=password]{font:inherit;color:inherit;min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--panel-2);padding:0 14px}
+button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button.ana{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}button.sade{background:none;color:var(--muted);min-height:34px;padding:0 10px}
+:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:max(12px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) 12px max(18px,env(safe-area-inset-left));border-bottom:1px solid var(--line)}h1{font-size:18px;margin:0}h2{font-size:16px;margin:0}
+#durum{color:var(--muted);margin-right:auto}nav{display:flex;gap:6px}nav button{background:none}nav button[aria-pressed=true]{background:var(--panel-2);border-color:var(--fg)}
+main{padding:18px;max-width:1500px;margin:auto}
+#izle{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:20px;align-items:start}
+.kam{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel);margin-bottom:14px}.kam .ust{display:flex;gap:10px;align-items:center;padding:8px 12px}.kam .ust b{margin-right:auto}.kam small{color:var(--muted)}
+.ekran{position:relative;aspect-ratio:16/9;background:#05060d}.ekran img{width:100%;height:100%;display:block;object-fit:contain}.ekran p{position:absolute;inset:0;margin:0;display:grid;place-content:center;color:var(--muted);text-align:center;padding:20px}
+.ekran.ciz{cursor:crosshair;touch-action:none}.mk{position:absolute;background:rgba(5,6,13,.75);border:2px dashed #ff6b81;pointer-events:none}
+.not{color:var(--muted);margin:6px 0 14px;max-width:70ch}
+.suz{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.suz button{min-height:36px;padding:0 11px;background:none}.suz button[aria-pressed=true]{background:var(--panel-2);border-color:var(--fg)}
+#liste{list-style:none;margin:0;padding:0;max-height:calc(100vh - 190px);overflow:auto}#liste button{display:grid;grid-template-columns:90px 1fr;gap:12px;align-items:center;width:100%;border:0;background:none;text-align:left;padding:7px 4px;min-height:74px}#liste button:hover{background:var(--panel)}
+#liste img{width:90px;height:60px;object-fit:cover;border-radius:7px;border-bottom:3px solid var(--c)}#liste b{display:block}#liste small{color:var(--muted)}
+.kart{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:14px 16px;margin:0 0 14px}.sat{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.sat .it{margin-right:auto}
+.foto{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.foto button{padding:0;border-radius:9px;overflow:hidden;min-height:0;line-height:0;position:relative}.foto img{width:76px;height:76px;object-fit:cover}
+label{display:inline-flex;align-items:center;gap:8px;min-height:40px}label.dik{display:grid;gap:4px}input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
+form{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+#mesaj{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--fg);color:#10142e;padding:10px 16px;border-radius:10px;max-width:90vw}
+dialog{background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:14px;padding:0;width:min(1080px,94vw)}dialog::backdrop{background:rgba(3,5,15,.75)}dialog>img{display:block;width:100%;max-height:74vh;object-fit:contain;background:#000}dialog div{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 14px}dialog span{margin-right:auto}
+@media(max-width:950px){#izle{grid-template-columns:1fr}#liste{max-height:none}}
+/* telefon */
+header .geri{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-decoration:none;font-weight:600}
+.uzak button,.uzak select,.uzak input[type=text]{min-height:44px}.uzak input{font-size:16px}
+#bild{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 22px;align-items:center;margin:8px 0}#bild label{justify-content:center;min-width:56px}#bild .bas{color:var(--muted);text-align:center}
+@media(max-width:950px){header{padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));position:sticky;top:0;background:var(--bg);z-index:5}nav{width:100%}nav button{flex:1}main{padding:12px max(12px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}#izle>*{min-width:0}form input[type=text],form input[type=password],label.dik{width:100%}#mesaj{bottom:calc(22px + env(safe-area-inset-bottom));width:max-content}}
+</style>
+<script>
+/* Aynı dosya iki yerde: ev bilgisayarında (127.0.0.1:4441) ve Aksi'de (/Aksi/ev-izleme/, tünel üzerinden). */
+const UZAK=!['127.0.0.1','localhost'].includes(location.hostname)||!!window.IZLEME_UZAK,API=UZAK?(window.IZLEME_API||'https://izleme.aksi.systems'):'';
+if(UZAK){document.documentElement.classList.add('uzak');document.write('<script src="/Aksi/hesap.js"><\/script>')}
+</script>
+<script>
+if(UZAK)(function(){var h=window.hesap,git=function(){location.replace('/Aksi/?don='+encodeURIComponent(location.pathname))};if(!h||!h.oturumVar()){git();return}addEventListener('aksi-oturum-kapandi',git);
+  h.ben().then(function(){var k=h.kullanici();if(!h.anaEv()||!k||k.rol!=='yonetici')location.replace('/Aksi/')}).catch(function(e){if(!e||!e.ag)git()})})();
+</script></head><body>
+<header><a class="geri" href="/Aksi/" id="geri" hidden>‹ Aksi</a><h1>Ev izleme</h1><span id="durum" role="status">Bağlanıyor…</span><nav><button data-s="izle">İzleme</button><button data-s="kisi">Kişiler</button><button data-s="ayar">Ayarlar</button></nav></header>
+<main>
+<section id="izle"><div id="kams"></div><aside><div class="sat"><h2 class="it">Görülenler</h2><button class="sade" id="temizle">Tümünü sil</button></div><div class="suz" id="suz"></div><ul id="liste"></ul></aside></section>
+<section id="kisi" hidden><p class="not">Her kişi için 5–10 fotoğraf ekle: tek kişilik, yüzü açık, farklı açı ve ışıkta. En iyi sonucu kameranın kendi kareleri verir: İzleme listesinde bir kayda dokunup “Bu kişi” diye işaretle. Yüz görünmese de o günkü kıyafetiyle “Muhtemelen” diye tanır. Boyları santimetre olarak yaz; yanlış tahminleri eler. Fotoğraflar yalnız ev bilgisayarında saklanır.</p>
+  <div class="kart"><form id="yeniKisi"><label class="dik">Ad<input type="text" maxlength="40" required autocomplete="off"></label><button class="ana">Kişi ekle</button></form></div><div id="kisiler"></div></section>
+<section id="ayar" hidden>
+  <div class="kart" id="kamEkle"><h2>Kamera ekle</h2><p class="not">Kamerayı VLC’de açarken kullandığın şifreyi yaz. Şifre bu bilgisayarda şifreli saklanır.</p>
+  <form id="yeniKam"><label class="dik">Ad<input type="text" name="ad" value="Bahçe" maxlength="40" required></label><label class="dik">Kamera adresi<input type="text" name="ip" list="ipler" placeholder="192.168.68.…" required autocomplete="off"></label><datalist id="ipler"></datalist><label class="dik">Kamera şifresi<input type="password" name="sifre" required autocomplete="off"></label><button class="ana">Ekle</button><button type="button" id="ara">Ağdaki kameraları bul</button></form><div id="bulunan" class="suz"></div></div>
+  <div id="kamAyar"></div>
+  <div class="kart"><h2>Bildirimler</h2><div id="bild"></div><div class="sat" id="telSat" hidden><button id="telAc" class="ana">Bu telefonda bildirimi aç</button><span class="not" id="telNot" style="margin:0"></span></div><div class="sat" id="telHep" hidden><span class="not" id="telSay" style="margin:0"></span><button class="sade" id="telSil">Tüm telefonları kaldır</button></div><div class="sat"><label>Eşleşme <select id="esik"><option value="0.48">Sıkı (daha az yanlış isim)</option><option value="0.42">Normal</option><option value="0.37">Gevşek (daha çok tanır)</option></select></label><button id="dene">Deneme bildirimi</button></div></div>
+</section></main>
+<dialog id="buyuk"><img alt=""><div><span></span><select aria-label="Bu kişi kim"></select><button data-sil>Sil</button><button data-kapat class="ana">Kapat</button></div></dialog><div id="mesaj" role="alert" hidden></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+/* resimler: uzaktan oturumla istenir (img etiketi oturum gönderemez), yalnız ekranda görünenler iner */
+const RES=new Map();async function resim(img,y){if(!UZAK){img.src=y;return}
+  let u=RES.get(y);if(!u){try{const r=await al(y);if(!r.ok)return;u=URL.createObjectURL(await r.blob())}catch(e){return}if(RES.has(y)){URL.revokeObjectURL(u);u=RES.get(y)}else RES.set(y,u);if(RES.size>250){const[k,v]=RES.entries().next().value;RES.delete(k);URL.revokeObjectURL(v)}}if(img.dataset.r===y)img.src=u}
+const goz=new IntersectionObserver(l=>l.forEach(e=>{if(e.isIntersecting){goz.unobserve(e.target);resim(e.target,e.target.dataset.r)}}),{rootMargin:'200px'});
+const gozle=k=>k.querySelectorAll('img[data-r]:not([src])').forEach(i=>goz.observe(i));
+let D=null,suz='',acik=null,mt=0,cizim=null,sekme='izle',ilk=true;
+const mesaj=m=>{const e=$('#mesaj');e.textContent=m;e.hidden=false;clearTimeout(mt);mt=setTimeout(()=>e.hidden=true,5000)};
+const basl=()=>UZAK?{'X-Aksi':'1',Authorization:'Bearer '+(localStorage.getItem('aksi-oturum')||'')}:{'X-Aksi':'1'};
+const al=y=>fetch(API+y,{headers:UZAK?{Authorization:basl().Authorization}:{},cache:'no-store'});
+async function iste(y,j,ham){const r=await fetch(API+y,{method:'POST',headers:basl(),body:ham||JSON.stringify(j||{})}).catch(()=>{throw new Error('Ev bilgisayarına ulaşılamadı')}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.hata||'Olmadı');return d}
+const yap=async(y,j,tamam)=>{try{const d=await iste(y,j);if(tamam)mesaj(tamam);await yenile();return d}catch(e){mesaj(e.message)}};
+const onay=(b,f)=>{if(b.dataset.e){delete b.dataset.e;b.textContent=b.dataset.y;f();return}b.dataset.y=b.textContent;b.dataset.e=1;b.textContent='Emin misin?';setTimeout(()=>{if(b.dataset.e){delete b.dataset.e;b.textContent=b.dataset.y}},4000)};
+const RENK={aile:'#36d39a',muhtemel:'#9be3c5',yabanci:'#ff5a5a',belirsiz:'#ffbf5e',bakiliyor:'#ffbf5e',hayvan:'#4fc3ff'},SUZ=[['','Tümü'],['yabanci','Tanınmayan'],['aile','Tanınan'],['muhtemel','Muhtemelen'],['belirsiz','Yüz seçilemedi'],['hayvan','Hayvan']];
+const sure=ms=>{const s=Math.round(ms/1000);return s<5?'':' · '+(s<60?s+' sn':Math.round(s/60)+' dk')};
+const bir=(el,h)=>{if(el._h!==h&&!(document.activeElement&&document.activeElement.dataset.boy&&el.contains(document.activeElement))){el._h=h;el.innerHTML=h;gozle(el);return true}};
+function sec(s){if(s!==sekme)scrollTo(0,0);sekme=s;['izle','kisi','ayar'].forEach(x=>$('#'+x).hidden=x!==s);document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===s))}
+document.querySelector('nav').onclick=e=>{if(e.target.dataset.s)sec(e.target.dataset.s)};
+function ciz(){const c=D.kameralar.filter(k=>k.durum==='Canlı').length;
+  $('#durum').textContent=D.modelHata?'Tanıma açılamadı: '+D.modelHata:!D.hazir?'Tanıma hazırlanıyor…':!D.kameralar.length?'Kamera eklenmedi':c?c+' kamera izleniyor':'Kamera bekleniyor';
+  if(!cizim)bir($('#kams'),D.kameralar.map(k=>`<div class="kam"><div class="ust"><b>${esc(k.ad)}</b><small data-d="${k.id}"></small></div><div class="ekran" data-k="${k.id}"><img alt="${esc(k.ad)} görüntüsü" hidden><p></p></div></div>`).join('')||`<div class="kart"><h2>Henüz kamera yok</h2><p class="not">${UZAK?'Kamera, ev bilgisayarındaki sayfadan eklenir.':'Kamera şifresini girince izleme başlar.'}</p>${UZAK?'':'<button class="ana" data-git="ayar">Kamera ekle</button>'}</div>`);
+  D.kameralar.forEach(k=>{const d=document.querySelector(`[data-d="${k.id}"]`);if(d)d.textContent=k.durum;const p=document.querySelector(`[data-k="${k.id}"] p`);if(p){p.hidden=k.durum==='Canlı';p.textContent=k.durum}});
+  bir($('#suz'),SUZ.map(([k,a])=>`<button data-f="${k}" aria-pressed="${suz===k}">${a} ${D.olaylar.filter(o=>!k||o.sonuc===k||k==='belirsiz'&&o.sonuc==='bakiliyor').length}</button>`).join(''));
+  const l=D.olaylar.filter(o=>!suz||o.sonuc===suz||suz==='belirsiz'&&o.sonuc==='bakiliyor');
+  bir($('#liste'),l.map(o=>{const t=new Date(o.t),b=t.toDateString()===new Date().toDateString();return`<li><button data-o="${o.id}" style="--c:${RENK[o.sonuc]}"><img alt="" data-r="/resim/${o.id}${o.yuzVar?'-y':'-k'}.jpg"><span><b>${esc(o.ad)}</b><small>${b?'':t.toLocaleDateString('tr-TR',{day:'numeric',month:'short'})+' '}${t.toLocaleTimeString('tr-TR')} · ${esc(o.kamAd)}${sure(o.son-o.t)}</small></span></button></li>`}).join('')||'<li class="not">Kayıt yok.</li>');
+  bir($('#kisiler'),D.kisiler.map(k=>`<div class="kart"><div class="sat"><h2 class="it">${esc(k.ad)} <small class="not">${k.foto.length} yüz${k.gor?' · bugünkü görünümü biliniyor':''}</small></h2><label>Boy <input type="text" inputmode="numeric" data-boy="${k.id}" value="${k.boy||''}" placeholder="cm" style="width:76px" aria-label="${esc(k.ad)} boyu, santimetre"></label><button data-ekle="${k.id}">Fotoğraf ekle</button><button class="sade" data-ksil="${k.id}">Kişiyi sil</button></div><div class="foto">${k.foto.map(f=>`<button data-fsil="${f}" data-k="${k.id}" title="Fotoğrafı sil"><img alt="${esc(k.ad)} fotoğrafı, silmek için dokun" data-r="/resim/f${f}.jpg"></button>`).join('')}</div></div>`).join('')||'<p class="not">Henüz kişi yok. Kimse eklenmediyse gelen herkes “Tanınmayan kişi” olur.</p>');
+  bir($('#kamAyar'),D.kameralar.map(k=>`<div class="kart"><div class="sat"><h2 class="it">${esc(k.ad)} <small class="not">${esc(k.ip)}</small></h2><span class="not" style="margin:0">Boy ayarı: ${k.boyTamam?'hazır':k.boyN?'öğreniyor, '+k.boyN+' örnek':'örnek bekliyor'}</span>${k.boyN?`<button class="sade" data-boysil="${k.id}">Boy ayarını sıfırla</button>`:''}<button data-maske="${k.id}">Kapalı bölge çiz</button>${k.maske.length?`<button class="sade" data-msil="${k.id}">Bölgeleri kaldır (${k.maske.length})</button>`:''}<button data-ac="${k.id}">${k.acik?'Durdur':'Başlat'}</button>${UZAK?'':`<button class="sade" data-camsil="${k.id}">Kamerayı sil</button>`}</div></div>`).join(''));
+  bir($('#bild'),'<span></span><span class="bas">Bilgisayar</span><span class="bas">Telefon</span>'+[['yabanci','Tanınmayan kişi'],['belirsiz','Yüzü seçilemeyen insan'],['muhtemel','Muhtemelen tanıdık (yüz yok)'],['aile','Tanınan kişi'],['hayvan','Hayvan']].map(([k,a])=>`<span>${a}</span>`+[['bildir','Bilgisayar'],['telefon','Telefon']].map(([t,y])=>`<label><input type="checkbox" aria-label="${a}, ${y}" data-t="${t}" data-b="${k}"${D[t][k]?' checked':''}></label>`).join('')).join(''));
+  $('#kamEkle').hidden=UZAK;$('#geri').hidden=!UZAK;$('#telSat').hidden=!UZAK;$('#telHep').hidden=!D.telefonSay;$('#telSay').textContent=D.telefonSay+' telefona bildirim gidiyor';if(!tel.is)telYaz();
+  $('#esik').value=[0.48,0.42,0.37].reduce((a,b)=>Math.abs(b-D.esik)<Math.abs(a-D.esik)?b:a)}
+async function yenile(){try{const r=await al('/durum'),j=await r.json();if(!r.ok){$('#durum').textContent=j.hata||'Açılamadı';return}D=j;ciz();if(ilk){ilk=false;sec(D.kameralar.length?'izle':'ayar');karma()}}catch(e){$('#durum').textContent=UZAK?'Ev bilgisayarına ulaşılamıyor (kapalı ya da internetsiz olabilir)':'İzleme programı çalışmıyor'}}
+setInterval(()=>{if(!UZAK||!document.hidden)yenile()},UZAK?5000:2500);yenile();document.addEventListener('visibilitychange',()=>{if(!document.hidden)yenile()});
+setInterval(()=>{if(document.hidden||sekme!=='izle'||!D||cizim)return;D.kameralar.forEach(k=>{const i=document.querySelector(`[data-k="${k.id}"] img`);if(!i||k.durum!=='Canlı'||i._b){if(i&&k.durum!=='Canlı')i.hidden=true;return}i._b=1;const y='/canli/'+k.id+'.jpg';(UZAK?al(y).then(r=>r.ok?r.blob():Promise.reject()).then(b=>URL.createObjectURL(b)):Promise.resolve(y+'?'+Date.now())).then(u=>new Promise((ok,no)=>{const n=new Image();n.onload=()=>{const e=i.src;i.src=u;i.hidden=false;i.parentNode.style.aspectRatio=n.naturalWidth+'/'+n.naturalHeight;if(e.startsWith('blob:'))URL.revokeObjectURL(e);ok()};n.onerror=no;n.src=u})).catch(()=>{}).finally(()=>i._b=0)})},UZAK?1200:700);
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.git)sec(d.git);else if('f'in d){suz=d.f;ciz()}else if(d.o)olayAc(d.o);
+  else if(d.ekle){const i=document.createElement('input');i.type='file';i.accept='image/*';i.multiple=true;i.onchange=()=>yukle(d.ekle,[...i.files]);i.click()}
+  else if(d.ksil)onay(b,()=>yap('/kisi',{id:d.ksil,sil:1}));else if(d.fsil){if(confirm('Bu fotoğraf silinsin mi?'))yap('/kisi',{id:d.k,fotoSil:d.fsil})}
+  else if(d.maske)maskeBasla(d.maske);else if(d.boysil)onay(b,()=>yap('/kamera',{id:d.boysil,boySifirla:1},'Boy ayarı sıfırlandı'));else if(d.msil)yap('/kamera',{id:d.msil,maske:[]},'Bölgeler kaldırıldı');
+  else if(d.ac)yap('/kamera',{id:d.ac,acik:!D.kameralar.find(k=>k.id===d.ac).acik});else if(d.camsil)onay(b,()=>yap('/kamera',{id:d.camsil,sil:1}));
+  else if(d.ip){$('#yeniKam').ip.value=d.ip;$('#yeniKam').sifre.focus()}});
+/* HEIC ve büyük fotoğraflar: tarayıcı açabiliyorsa en çok 2000 px JPEG yapılır */
+const kucult=f=>new Promise(ok=>{const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{const o=Math.min(1,2000/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(i.naturalWidth*o);c.height=Math.round(i.naturalHeight*o);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>ok(b||f),'image/jpeg',.92)};i.onerror=()=>{URL.revokeObjectURL(u);ok(f)};i.src=u});
+async function yukle(id,l){let ok=0;const h=[];for(const f of l){mesaj(`Yükleniyor ${ok+h.length+1}/${l.length}`);try{const d=await iste('/foto?kisi='+id,null,await kucult(f));ok++;if(d.uyari)h.push(d.uyari)}catch(e){h.push(f.name+': '+e.message)}}await yenile();mesaj(ok+' fotoğraf eklendi.'+(h.length?' '+h.slice(0,3).join(' · '):''))}
+$('#yeniKisi').onsubmit=async e=>{e.preventDefault();const i=e.target.querySelector('input');if(await yap('/kisi',{ad:i.value}))i.value=''};
+$('#yeniKam').onsubmit=async e=>{e.preventDefault();const f=e.target;if(await yap('/kamera',{ad:f.ad.value,ip:f.ip.value.trim(),sifre:f.sifre.value})){f.sifre.value='';f.ip.value='';sec('izle')}};
+$('#ara').onclick=async e=>{const b=e.currentTarget;b.disabled=true;b.textContent='Aranıyor…';try{const d=await iste('/ara');$('#bulunan').innerHTML=d.ip.map(i=>`<button type="button" data-ip="${esc(i)}">${esc(i)}</button>`).join('')||'<span class="not">Kamera bulunamadı.</span>'}catch(x){mesaj(x.message)}b.disabled=false;b.textContent='Ağdaki kameraları bul'};
+$('#bild').onchange=e=>yap('/ayar',{[e.target.dataset.t]:{[e.target.dataset.b]:e.target.checked}});$('#esik').onchange=e=>yap('/ayar',{esik:+e.target.value});$('#dene').onclick=()=>yap('/deneme-bildirim',{},'Bildirim gönderildi');
+document.addEventListener('change',e=>{const i=e.target.dataset.boy;if(i)yap('/kisi',{id:i,boy:e.target.value.trim()},'Boy kaydedildi')});
+$('#temizle').onclick=e=>onay(e.currentTarget,()=>yap('/olay',{hepsi:1}));
+function olayAc(id){const o=D.olaylar.find(o=>o.id===id),d=$('#buyuk');if(!o)return;acik=o;{const i=d.querySelector('img');i.removeAttribute('src');i.dataset.r='/resim/'+o.id+'.jpg';resim(i,i.dataset.r)}d.querySelector('span').textContent=`${o.ad}${o.skor?' %'+Math.round(o.skor*100):''} · ${o.kamAd} · ${new Date(o.t).toLocaleString('tr-TR')}`;
+  const s=d.querySelector('select');s.hidden=o.sonuc==='hayvan'||!D.kisiler.length;s.innerHTML='<option value="">Bu kişi…</option>'+D.kisiler.map(k=>`<option value="${k.id}">${esc(k.ad)}</option>`).join('');if(!d.open)d.showModal()}
+$('#buyuk select').onchange=async e=>{const k=e.target.value;if(!k)return;$('#buyuk').close();const d=await yap('/olay',{id:acik.id,kisi:k});if(d)mesaj(d.yuz?'İşaretlendi, yüz kişiye eklendi':d.gor?'İşaretlendi, bugünkü görünümü öğrenildi. '+(d.bulanik?'Yüz net olmadığı için eklenmedi':'Bu kayıtta yeni yüz yok'):'Yalnız kaydın adı değişti, öğrenilecek yüz ya da görünüm yok')};
+$('[data-sil]').onclick=()=>{$('#buyuk').close();yap('/olay',{id:acik.id,sil:1})};$('[data-kapat]').onclick=()=>$('#buyuk').close();
+function karma(){const i=location.hash.slice(1),h=i.match(/^kamera=([^,]{1,60}),([\d.]{7,15})$/);
+  if(h){history.replaceState(0,'',location.pathname);sec('ayar');const f=$('#yeniKam');f.ad.value=decodeURIComponent(h[1]);f.ip.value=h[2];f.sifre.focus();return}   /* ad ve adres hazır gelir, yalnız şifre yazılır */
+  if(i&&D){sec('izle');olayAc(i);history.replaceState(0,'',location.pathname)}}addEventListener('hashchange',async()=>{await yenile();karma()});
+/* ---- telefonda bildirim ---- */
+const tel={is:false,abone:null};
+async function telBak(){try{const k=await navigator.serviceWorker.getRegistration('/Aksi/');tel.abone=k&&await k.pushManager.getSubscription()}catch(e){tel.abone=null}telYaz()}
+function telYaz(){const b=$('#telAc');if(!UZAK)return;const ios=/iPhone|iPad/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1,var_='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
+  b.hidden=!var_;b.textContent=tel.abone?'Bu telefonda bildirimi kapat':'Bu telefonda bildirimi aç';b.classList.toggle('ana',!tel.abone);
+  $('#telNot').textContent=!var_?(ios?'iPhone’da bildirim için Aksi’yi Ana Ekran’daki simgesinden aç.':'Bu tarayıcı bildirim desteklemiyor.'):Notification.permission==='denied'?'Bildirim izni kapalı. Telefonun ayarlarından Aksi’ye izin ver.':tel.abone?'Açık':''}
+$('#telAc').onclick=async()=>{if(tel.is||!D)return;tel.is=true;const b=$('#telAc');b.disabled=true;try{
+    if(tel.abone){const a=tel.abone;await a.unsubscribe();await iste('/abone',{abone:a.toJSON(),sil:1}).catch(()=>{});tel.abone=null;mesaj('Bildirim kapatıldı')}
+    else{if(await Notification.requestPermission()!=='granted')throw new Error('Bildirim izni verilmedi');const k=await navigator.serviceWorker.register('/Aksi/sw.js',{scope:'/Aksi/'});await navigator.serviceWorker.ready;
+      const p=D.vapid.replace(/-/g,'+').replace(/_/g,'/'),key=Uint8Array.from(atob(p+'='.repeat((4-p.length%4)%4)),c=>c.charCodeAt(0));
+      const eski=await k.pushManager.getSubscription();if(eski)await eski.unsubscribe();
+      const a=await k.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});try{await iste('/abone',{abone:a.toJSON()})}catch(e){await a.unsubscribe().catch(()=>{});throw e}tel.abone=a;mesaj('Bildirim açıldı')}}
+  catch(e){mesaj(e.message||'Olmadı')}tel.is=false;b.disabled=false;telYaz()};
+$('#telSil').onclick=e=>onay(e.currentTarget,async()=>{if(tel.abone){await tel.abone.unsubscribe().catch(()=>{});tel.abone=null}await yap('/abone',{hepsiniSil:1},'Tüm telefonlar kaldırıldı');telYaz()});
+if(UZAK&&'serviceWorker'in navigator)telBak();
+/* kapalı bölge: görüntü üstünde sürükleyerek çizilir; o alan hiç işlenmez ve kaydedilmez */
+function maskeBasla(id){sec('izle');const el=document.querySelector(`[data-k="${id}"]`),k=D.kameralar.find(k=>k.id===id);if(!el||k.durum!=='Canlı'){mesaj('Önce kamera görüntüsü gelmeli');return}
+  cizim=id;el.classList.add('ciz');mesaj('İzlenmeyecek alanı görüntünün üstünde sürükleyerek çiz');let b=null,m=null;const or=e=>{const r=el.getBoundingClientRect(),n=(v,a)=>Math.max(0,Math.min(1,v/a));return[n(e.clientX-r.left,r.width),n(e.clientY-r.top,r.height)]};
+  const al=p=>({x:Math.min(b[0],p[0]),y:Math.min(b[1],p[1]),w:Math.abs(p[0]-b[0]),h:Math.abs(p[1]-b[1])});
+  el.onpointerdown=e=>{e.preventDefault();el.setPointerCapture(e.pointerId);b=or(e);m=document.createElement('div');m.className='mk';el.append(m)};el.onpointermove=e=>{if(!b)return;const a=al(or(e));for(const[q,v]of[['left',a.x],['top',a.y],['width',a.w],['height',a.h]])m.style[q]=v*100+'%'};
+  el.onpointerup=async e=>{if(!b)return;const a=al(or(e));el.onpointerdown=el.onpointermove=el.onpointerup=null;el.classList.remove('ciz');m.remove();cizim=null;if(a.w>.02&&a.h>.02)await yap('/kamera',{id,maske:[...k.maske,a]},'Bölge kapatıldı')}}
+</script></body></html>

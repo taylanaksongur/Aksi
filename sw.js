@@ -47,3 +47,20 @@ self.addEventListener("fetch", e => {
   if (OTURUM_DOSYA.test(u.pathname)) return e.respondWith(yalnizAgYoksa(req));
   if (SWR_DOSYA.test(u.pathname)) e.respondWith(eskiyiVer(req, e));
 });
+
+/* Ev izleme bildirimi: ev bilgisayarı gönderir (içerik şifreli gelir), dokununca ilgili kayıt açılır */
+self.addEventListener("push", e => {
+  let d = {}; try { d = e.data.json(); } catch {}
+  e.waitUntil(self.registration.showNotification(String(d.baslik || "Aksi").slice(0, 80), {
+    body: String(d.metin || "").slice(0, 160), icon: "icon-192.png", badge: "icon-192.png", tag: "izleme-" + (d.id || "deneme"),
+    data: { yol: "ev-izleme/" + (/^[0-9a-f]{12}$/.test(d.id || "") ? "#" + d.id : "") } }));
+});
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const adres = new URL((e.notification.data && e.notification.data.yol) || "", self.registration.scope).href;
+  e.waitUntil((async () => {
+    const acik = (await self.clients.matchAll({ type: "window", includeUncontrolled: true })).find(c => c.url.startsWith(self.registration.scope + "ev-izleme/"));
+    if (acik) { await acik.focus(); try { if (await acik.navigate(adres)) return; } catch {} }
+    return self.clients.openWindow(adres);
+  })());
+});

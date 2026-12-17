@@ -67,6 +67,8 @@
     ls.koy(ANAHTAR_ONBELLEK, JSON.stringify(Object.assign(onbellek(), degisen)));
   }
   function oturumuTemizle() {
+    /* bu cihazdaki ev izleme bildirimi oturumla birlikte kapanır */
+    try { navigator.serviceWorker?.getRegistration('/Aksi/').then(k => k?.pushManager?.getSubscription()).then(a => a?.unsubscribe()).catch(() => { }); } catch { }
     ls.sil(ANAHTAR_OTURUM);
     ls.sil(ANAHTAR_ONBELLEK);
   }
