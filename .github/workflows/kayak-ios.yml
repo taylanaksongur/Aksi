@@ -109,11 +109,20 @@ jobs:
           printf '{"surum":"%s","tarih":"%s","paket":"%s","profil":"%s","bitis":"%s","cihaz":%s}\n' \
             "$SURUM" "$(date -u +%Y-%m-%dT%H:%MZ)" "$BID" "$PROFIL_AD" "$BITIS" "${CIHAZ:-0}" > ../kayak-yukle/surum.json
           security delete-keychain "$KC"; rm -f c.p12 p.mobileprovision p.plist ent.plist
+          cp ../kayak-yukle/Kayak.ipa ../kayak-yukle/manifest.plist ../kayak-yukle/surum.json "$RUNNER_TEMP/"
           cd ..
           git config user.name "aksi-kayak-ios"; git config user.email "actions@users.noreply.github.com"
-          git add kayak-yukle/Kayak.ipa kayak-yukle/manifest.plist kayak-yukle/surum.json
-          git commit -m "Kayak iOS: imzalı sürüm $SURUM" || exit 0
-          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 5; done
+          # Aynı anda iki derleme bitebilir: her denemede depoyu en güncele al, dosyaları üstüne koy (ikili dosyada birleştirme çatışması olmasın).
+          for i in 1 2 3 4 5; do
+            git fetch -q --depth=5 origin main && git reset -q --hard origin/main
+            ESKI=$(grep -o '"surum":"1\.0\.[0-9]*"' kayak-yukle/surum.json 2>/dev/null | grep -o '[0-9]*"$' | tr -d '"' || true)
+            if [ -n "$ESKI" ] && [ "$ESKI" -ge "$GITHUB_RUN_NUMBER" ]; then echo "Daha yeni sürüm ($ESKI) zaten yayında, atlandı."; exit 0; fi
+            cp "$RUNNER_TEMP/Kayak.ipa" "$RUNNER_TEMP/manifest.plist" "$RUNNER_TEMP/surum.json" kayak-yukle/
+            git add kayak-yukle/Kayak.ipa kayak-yukle/manifest.plist kayak-yukle/surum.json
+            git commit -qm "Kayak iOS: imzalı sürüm $SURUM" || exit 0
+            git push -q origin HEAD:main && break
+            sleep 5
+          done
       - name: Sertifika yoksa
         if: env.P12 == '' || env.PROFIL == ''
         run: echo "::notice::Sertifika gizlileri yok; yalnız imzasız IPA üretildi (KAYAK_P12, KAYAK_P12_SIFRE, KAYAK_PROFIL)."
