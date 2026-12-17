@@ -13,7 +13,7 @@ permissions:
 concurrency: kayak-ios
 jobs:
   ipa:
-    runs-on: macos-15
+    runs-on: macos-15-intel   # arm64 kuyruğu doluyken Intel sunucu
     env:
       P12: ${{ secrets.KAYAK_P12 }}
       P12_SIFRE: ${{ secrets.KAYAK_P12_SIFRE }}
