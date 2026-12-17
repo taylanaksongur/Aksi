@@ -54,7 +54,15 @@ a{color:#4fc3ff}
  </div>
 
  <div class="kart" id="k3">
-  <h2>3. Uygulama kimliği, cihazlar ve profil</h2>
+  <h2>3. Uygulama kimliği ve profil</h2>
+  <p class="alt"><b>Önerilen: TestFlight</b> — cihaz kaydı gerekmez, herkes tek linkle kurar.</p>
+  <ol class="alt">
+   <li><a href="https://developer.apple.com/account/resources/identifiers/add/bundleId" target="_blank" rel="noopener">Identifiers → +</a> → App IDs → App → Description: <code>Kayak</code>, Bundle ID (Explicit): <code>systems.aksi.kayak</code> → Register.</li>
+   <li><a href="https://appstoreconnect.apple.com/apps" target="_blank" rel="noopener">App Store Connect → Uygulamalar → +</a> → Yeni Uygulama: iOS, ad <code>Aksi Kayak</code> (alınmışsa sonuna bir şey ekle), dil Türkçe, Bundle ID <code>systems.aksi.kayak</code>, SKU <code>aksikayak</code>.</li>
+   <li><a href="https://developer.apple.com/account/resources/profiles/add" target="_blank" rel="noopener">Profiles → +</a> → <b>App Store Connect</b> (Distribution) → App ID: Kayak → sertifika: 2. adımdaki → ad: <code>Kayak AppStore</code> → Generate → Download.</li>
+   <li><a href="https://appstoreconnect.apple.com/access/integrations/api" target="_blank" rel="noopener">Kullanıcılar ve Erişim → Entegrasyonlar → App Store Connect API</a> → anahtar oluştur (erişim: <b>App Manager</b>) → .p8 dosyasını indir (bir kez inebilir). <b>Key ID</b> ve sayfanın üstündeki <b>Issuer ID</b>'yi not et.</li>
+  </ol>
+  <p class="alt">Alternatif (Ad Hoc, cihaz kaydı gerekir):</p>
   <ol class="alt">
    <li><a href="https://developer.apple.com/account/resources/identifiers/add/bundleId" target="_blank" rel="noopener">Identifiers → +</a> → App IDs → App → Description: <code>Kayak</code>, Bundle ID (Explicit): <code>systems.aksi.kayak</code> → Register. Ek yetenek seçme.</li>
    <li><a href="https://developer.apple.com/account/resources/devices/list" target="_blank" rel="noopener">Devices</a> → <b>Register Multiple Devices</b> → Aksi Kayak yönetimindeki “Apple listesi (.txt)” dosyasını yükle. (Arkadaşların UDID'ini <a href="udid.html">udid.html</a> ile toplarsın.)</li>
@@ -71,6 +79,10 @@ a{color:#4fc3ff}
   <div class="satir"><div class="ic"><code>KAYAK_P12</code><div class="alt" id="d-p12">2. adımdan sonra hazır olur</div></div><button class="dugme" data-k="p12">Kopyala</button></div>
   <div class="satir"><div class="ic"><code>KAYAK_P12_SIFRE</code><div class="alt" id="d-sifre">2. adımdan sonra hazır olur</div></div><button class="dugme" data-k="sifre">Kopyala</button></div>
   <div class="satir"><div class="ic"><code>KAYAK_PROFIL</code><div class="alt" id="d-profil">3. adımdan sonra hazır olur</div></div><button class="dugme" data-k="profil">Kopyala</button></div>
+  <p class="alt" style="margin-top:10px">TestFlight için üç değer daha:</p>
+  <div class="satir"><div class="ic"><code>ASC_KEY_ID</code><div class="alt">API anahtarının Key ID'si (ör. 2X9R4HXF34) — kendin yaz</div></div></div>
+  <div class="satir"><div class="ic"><code>ASC_ISSUER_ID</code><div class="alt">Issuer ID (uzun, tireli) — kendin yaz</div></div></div>
+  <div class="satir"><div class="ic"><code>ASC_KEY</code><div class="alt">.p8 dosyasını Not Defteri ile aç, <b>tamamını</b> (BEGIN/END satırları dahil) kopyala-yapıştır</div></div></div>
   <p class="alt">Yedek için .p12 dosyasını da indir ve şifresiyle birlikte güvenli bir yerde sakla: <button class="dugme" id="p12-indir">.p12 indir</button></p>
   <p class="alt">Yeni cihaz eklediğinde yalnız 3. adımdaki profili yeniden indirip <code>KAYAK_PROFIL</code>'i güncellemen yeter.</p>
  </div>

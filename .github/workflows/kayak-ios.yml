@@ -18,6 +18,9 @@ jobs:
       P12: ${{ secrets.KAYAK_P12 }}
       P12_SIFRE: ${{ secrets.KAYAK_P12_SIFRE }}
       PROFIL: ${{ secrets.KAYAK_PROFIL }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY: ${{ secrets.ASC_KEY }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,6 +72,17 @@ jobs:
           codesign -f -s "$KIMLIK" --keychain "$KC" --entitlements ent.plist --generate-entitlement-der Payload/Kayak.app
           codesign -v --verbose=2 Payload/Kayak.app
           rm -f Kayak-imzali.ipa && zip -qry Kayak-imzali.ipa Payload
+          # App Store (TestFlight) profili: cihaz listesi yok ve kurumsal değil → TestFlight'a yükle, sayfaya koyma.
+          if ! /usr/libexec/PlistBuddy -c 'Print :ProvisionedDevices' p.plist >/dev/null 2>&1 && ! /usr/libexec/PlistBuddy -c 'Print :ProvisionsAllDevices' p.plist >/dev/null 2>&1; then
+            echo "App Store profili: TestFlight'a yüklenecek"
+            if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY" ]; then echo "::error::TestFlight için ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY gizlileri gerekli"; exit 1; fi
+            mkdir -p ~/.appstoreconnect/private_keys
+            printf '%s\n' "$ASC_KEY" > ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
+            xcrun altool --upload-app -f Kayak-imzali.ipa -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" --output-format normal
+            echo "::notice::TestFlight'a yüklendi (derleme $GITHUB_RUN_NUMBER). App Store Connect'te işlenmesi ~10-20 dk sürer."
+            security delete-keychain "$KC"; rm -f c.p12 p.mobileprovision p.plist ent.plist ~/.appstoreconnect/private_keys/AuthKey_*.p8
+            exit 0
+          fi
           SURUM="1.0.$GITHUB_RUN_NUMBER"
           PROFIL_AD=$(/usr/libexec/PlistBuddy -c 'Print :Name' p.plist)
           BITIS=$(/usr/libexec/PlistBuddy -c 'Print :ExpirationDate' p.plist)
