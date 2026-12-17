@@ -229,14 +229,24 @@ export class KayakDeposu {
     // Silinmiş/bilinmeyen cihaz ya da bitmiş takip: 200 + sessiz moda al (hata dönersek OwnTracks kuyruğa alıp tekrar dener).
     if (!ben || ben.durum !== 'onayli' || this.ayar.bitti) return this.json(200, sessiz);
     let g = null; try { g = await istek.json(); } catch { }
+    const uygulama = istek.headers.get('X-Kayak-Uygulama') === '1';
+    if (uygulama !== !!ben.uygulama) { ben.uygulama = uygulama; await this.kaydet(ben); }
     if (g && g._type === 'location' && Number.isFinite(g.lat) && Number.isFinite(g.lon)) {
       const tst = Number.isFinite(g.tst) ? Math.min(g.tst * 1000, simdi) : simdi;
       await this.konumYaz(ben, { lat: g.lat, lon: g.lon, acc: g.acc, batt: g.batt, vel: g.vel, tst, kaynak: 'ot' }, simdi);
     }
+    const cevap = [];
+    // Kayak iOS uygulaması: bekleyen bildirimler konum cevabıyla gider (uygulama yerel bildirim gösterir).
+    if (uygulama && (ben.bekleyenBildirim || []).length) {
+      for (const b of ben.bekleyenBildirim) if (simdi - b.zaman < 3600000) cevap.push({ _type: 'kayak-bildirim', baslik: b.baslik, metin: b.metin, etiket: b.etiket, acil: !!b.acil });
+      ben.bekleyenBildirim = []; await this.kaydet(ben);
+    }
     const oa = this.otAyar(simdi), imza = oa.monitoring + '/' + oa.locatorInterval + '/' + oa.locatorDisplacement;
-    if (ben.otImza === imza) return this.json(200, []);
-    ben.otImza = imza; await this.kaydet(ben);
-    return this.json(200, [{ _type: 'cmd', action: 'setConfiguration', configuration: { _type: 'configuration', ...oa } }]);
+    if (ben.otImza !== imza) {
+      ben.otImza = imza; await this.kaydet(ben);
+      cevap.push({ _type: 'cmd', action: 'setConfiguration', configuration: { _type: 'configuration', ...oa } });
+    }
+    return this.json(200, cevap);
   }
 
   async konumYaz(ben, n, simdi) {
@@ -282,7 +292,18 @@ export class KayakDeposu {
     for (const k of this.kisiler.values()) if (k.durum === 'onayli' && k.id !== ben.id) uclar.push(...(k.push || []));
     if (tur === 'acil') uclar.push(...this.yPush);
     await this.gonder([...new Set(uclar)], ileti);
+    await this.uygulamaKuyrugu(ben.id, ileti);
     return this.json(201, o);
+  }
+
+  // Uygulama kullananlara bekleyen bildirim (bir sonraki konum gönderiminde teslim edilir).
+  async uygulamaKuyrugu(haric, ileti) {
+    for (const k of this.kisiler.values()) {
+      if (k.durum !== 'onayli' || k.id === haric || !k.uygulama) continue;
+      const liste = (k.bekleyenBildirim || []).filter((b) => !(ileti.etiket === 'sohbet' && b.etiket === 'sohbet'));
+      k.bekleyenBildirim = [...liste, { ...ileti, zaman: Date.now() }].slice(-5);
+      await this.kaydet(k);
+    }
   }
 
   // ---------- sohbet ----------
@@ -319,7 +340,9 @@ export class KayakDeposu {
   async sohbetBildir(ben, metin) {
     const uclar = [];
     for (const k of this.kisiler.values()) if (k.durum === 'onayli' && k.id !== ben.id && (k.push || [])[0]) uclar.push(k.push[0]);
-    await this.gonder(uclar, { baslik: '💬 ' + ben.ad, metin, etiket: 'sohbet', url: '/snowboard/#sohbet' });
+    const ileti = { baslik: '💬 ' + ben.ad, metin, etiket: 'sohbet', url: '/snowboard/#sohbet' };
+    await this.gonder(uclar, ileti);
+    await this.uygulamaKuyrugu(ben.id, ileti);
   }
 
   // Bas-konuş: en fazla ~15 sn ses (gövde ham ses verisi). 24 saat saklanır.
@@ -357,7 +380,7 @@ export class KayakDeposu {
   async yonetim(istek, yol, m, simdi) {
     if (!(await this.yonetici(istek))) throw new Hata(401, 'Yönetici girişi gerekli (Aksi)');
     if (yol === '/y/liste' && m === 'GET') {
-      const kisiler = [...this.kisiler.values()].map((k) => ({ id: k.id, ad: k.ad, durum: k.durum, renk: k.renk, tid: k.tid, kayit: k.kayit, gizli: !!k.gizli, son: k.son, bildirim: (k.push || []).length > 0 }));
+      const kisiler = [...this.kisiler.values()].map((k) => ({ id: k.id, ad: k.ad, durum: k.durum, uygulama: !!k.uygulama, renk: k.renk, tid: k.tid, kayit: k.kayit, gizli: !!k.gizli, son: k.son, bildirim: (k.push || []).length > 0 }));
       return this.json(200, { kisiler, onayliAdlar: this.onayliAdlar.length, ayar: this.ayar, istekBugun: this.sayac.n, sigorta: KOTA_SIGORTA, mod: this.istenenMod(simdi) });
     }
     if (m !== 'POST') throw new Hata(404, 'Bulunamadı');

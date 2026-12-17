@@ -1,0 +1,28 @@
+name: Kayak iOS (imzasız IPA)
+# kayak-ios/ değişince macOS'ta derler; Kayak.ipa'yı (imzasız) eser olarak yükler.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['kayak-ios/**', '.github/workflows/kayak-ios.yml']
+jobs:
+  ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: XcodeGen
+        run: brew install xcodegen
+      - name: Derle
+        working-directory: kayak-ios
+        run: |
+          xcodegen generate
+          xcodebuild -project Kayak.xcodeproj -target Kayak -configuration Release -sdk iphoneos \
+            SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tail -60
+          test -d build/Release-iphoneos/Kayak.app
+          mkdir -p Payload && cp -R build/Release-iphoneos/Kayak.app Payload/
+          zip -qry Kayak.ipa Payload
+          ls -la Kayak.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kayak-ipa
+          path: kayak-ios/Kayak.ipa
