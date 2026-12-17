@@ -51,7 +51,7 @@ export class KayakDeposu {
   constructor(state, env) {
     this.state = state; this.env = env;
     this.kisiler = new Map(); this.olaylar = []; this.ayar = { ...VARSAYILAN_AYAR };
-    this.yPush = []; this.kuyruk = {}; this.onayliAdlar = []; this.mesajlar = []; this.silinen = []; this.sayac = { gun: '', n: 0 }; this.vapid = null;
+    this.yPush = []; this.kuyruk = {}; this.onayliAdlar = []; this.mesajlar = []; this.silinen = []; this.udidler = []; this.sayac = { gun: '', n: 0 }; this.vapid = null;
     this.yoneticiOnbellek = new Map();
     state.blockConcurrencyWhile(async () => {
       const hepsi = await state.storage.list();
@@ -66,6 +66,7 @@ export class KayakDeposu {
         else if (a === 'onayli-adlar') this.onayliAdlar = d;
         else if (a === 'mesajlar') this.mesajlar = d;
         else if (a === 'silinen') this.silinen = d;
+        else if (a === 'udidler') this.udidler = d;
       }
       // Eski kayıtlar: onaylı kişilerin adları da hatırlanır.
       for (const k of this.kisiler.values()) if (k.durum === 'onayli' && !this.onayliAdlar.includes(adAnahtar(k.ad))) this.onayliAdlar.push(adAnahtar(k.ad));
@@ -107,6 +108,8 @@ export class KayakDeposu {
       const k = this.kuyruk[await sha256(String(e || ''))];
       return this.json(200, k || { baslik: 'Aksi Kayak', metin: 'Yeni bildirim' });
     }
+    if (yol === '/udid' && m === 'GET') return this.udidProfili(url);
+    if (yol === '/udid/al' && m === 'POST') return this.udidAl(istek, url, simdi);
     if (yol.startsWith('/y/')) return this.yonetim(istek, yol, m, simdi);
 
     // --- katılımcı uçları (X-Kayak: id:anahtar) ---
@@ -361,6 +364,45 @@ export class KayakDeposu {
     return this.json(201, o);
   }
 
+  // ---------- iPhone cihaz kimliği (UDID) toplama: Ad Hoc profil için ----------
+  // iPhone bir "Profile Service" yapılandırmasıyla UDID'ini /udid/al'a gönderir; 301 ile sonuç sayfasına döner.
+  udidProfili(url) {
+    const ad = String(url.searchParams.get('ad') || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    const esc = (t) => t.replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
+    const hedef = url.origin + '/udid/al?ad=' + encodeURIComponent(ad);
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>PayloadContent</key><dict>
+<key>URL</key><string>${esc(hedef)}</string>
+<key>DeviceAttributes</key><array><string>UDID</string><string>PRODUCT</string><string>VERSION</string><string>DEVICE_NAME</string></array>
+</dict>
+<key>PayloadOrganization</key><string>Aksi</string>
+<key>PayloadDisplayName</key><string>Aksi Kayak – cihaz kaydı</string>
+<key>PayloadDescription</key><string>Yalnız cihaz kimliğini (UDID) Kayak uygulamasının kurulumu için Taylan'a iletir. Telefona hiçbir şey kurmaz.</string>
+<key>PayloadVersion</key><integer>1</integer>
+<key>PayloadUUID</key><string>${crypto.randomUUID().toUpperCase()}</string>
+<key>PayloadIdentifier</key><string>systems.aksi.kayak.udid</string>
+<key>PayloadType</key><string>Profile Service</string>
+</dict></plist>`;
+    return new Response(xml, { headers: { 'Content-Type': 'application/x-apple-aspen-config', 'Content-Disposition': 'attachment; filename="aksi-kayak-cihaz.mobileconfig"' } });
+  }
+
+  async udidAl(istek, url, simdi) {
+    const ham = new TextDecoder('latin1').decode(await istek.arrayBuffer());
+    const a = ham.indexOf('<?xml'), z = ham.indexOf('</plist>');
+    const deger = (k) => { const r = new RegExp('<key>' + k + '</key>\\s*<string>([^<]*)</string>').exec(ham.slice(a, z)); return r ? r[1].trim() : ''; };
+    const udid = a >= 0 && z > a ? deger('UDID') : '';
+    const sonuc = 'https://aksi.systems/Aksi/kayak-yukle/udid.html';
+    if (!/^[0-9A-Fa-f-]{24,48}$/.test(udid)) return Response.redirect(sonuc + '?hata=1', 301);
+    const ad = String(url.searchParams.get('ad') || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    const kayit = { udid, ad, model: deger('PRODUCT'), surum: deger('VERSION'), cihazAdi: deger('DEVICE_NAME').slice(0, 60), zaman: simdi };
+    this.udidler = [kayit, ...this.udidler.filter((x) => x.udid !== udid)].slice(0, 100);
+    await this.state.storage.put('udidler', this.udidler);
+    await this.yoneticiyeBildir({ baslik: 'Kayak: yeni iPhone kaydı', metin: (ad || kayit.cihazAdi || 'Bir cihaz') + ' (' + kayit.model + ')', etiket: 'udid', url: '/snowboard/#yonetim' });
+    return Response.redirect(sonuc + '?tamam=1&ad=' + encodeURIComponent(ad) + '&model=' + encodeURIComponent(kayit.model), 301);
+  }
+
   // ---------- yönetim ----------
   async yonetici(istek) {
     const t = (istek.headers.get('Authorization') || '').replace(/^Bearer\s+/, '');
@@ -383,8 +425,10 @@ export class KayakDeposu {
       const kisiler = [...this.kisiler.values()].map((k) => ({ id: k.id, ad: k.ad, durum: k.durum, uygulama: !!k.uygulama, renk: k.renk, tid: k.tid, kayit: k.kayit, gizli: !!k.gizli, son: k.son, bildirim: (k.push || []).length > 0 }));
       return this.json(200, { kisiler, onayliAdlar: this.onayliAdlar.length, ayar: this.ayar, istekBugun: this.sayac.n, sigorta: KOTA_SIGORTA, mod: this.istenenMod(simdi) });
     }
+    if (yol === '/y/udid' && m === 'GET') return this.json(200, { udidler: this.udidler });
     if (m !== 'POST') throw new Hata(404, 'Bulunamadı');
     const g = await this.govde(istek);
+    if (yol === '/y/udid-sil') { this.udidler = this.udidler.filter((x) => x.udid !== g.udid); await this.state.storage.put('udidler', this.udidler); return this.json(200, { ok: true }); }
     if (yol === '/y/onay') {
       const k = this.kisiler.get(g.id); if (!k) throw new Hata(404, 'Kişi yok');
       k.durum = 'onayli'; await this.kaydet(k);

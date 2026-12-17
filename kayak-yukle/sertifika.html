@@ -5,83 +5,161 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0f1430">
-<title>Kayak sertifikası → GitHub</title>
+<title>Kayak sertifikası (Mac'siz)</title>
 <style>
 :root{--zemin:#0f1430;--p1:#181f45;--p2:#20295a;--cizgi:#2c3670;--vurgu:#4a63ff;--iyi:#36d39a;--sari:#ffbf5e;--tehlike:#ff6b81;--yazi:#e8ecff;--soluk:#9aa3d6}
 *{box-sizing:border-box}
 body{margin:0;background:var(--zemin);color:var(--yazi);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:calc(env(safe-area-inset-top) + 20px) 18px 40px}
-.kutu{max-width:560px;margin:0 auto}
+.kutu{max-width:620px;margin:0 auto}
 h1{font-size:24px}
+h2{font-size:18px;margin:0 0 6px}
 .alt{color:var(--soluk);font-size:14px}
 .kart{background:var(--p1);border:1px solid var(--cizgi);border-radius:16px;padding:16px;margin:14px 0}
+.kart.tamam{border-color:var(--iyi)}
 input[type=file]{width:100%;margin:6px 0 10px;color:var(--soluk)}
-.dugme{min-height:44px;border-radius:12px;border:1px solid var(--cizgi);background:var(--p2);color:var(--yazi);font-weight:600;padding:0 14px;margin:4px 6px 0 0}
+input[type=email]{width:100%;min-height:44px;border-radius:12px;border:1px solid var(--cizgi);background:var(--zemin);color:var(--yazi);padding:0 12px;font-size:16px;margin:6px 0}
+.dugme{min-height:44px;border-radius:12px;border:1px solid var(--cizgi);background:var(--p2);color:var(--yazi);font-weight:600;padding:0 14px;margin:6px 6px 0 0;cursor:pointer}
 .dugme.ana{background:var(--vurgu);border-color:var(--vurgu);color:#fff}
 code{background:#0a0e24;border:1px solid var(--cizgi);border-radius:6px;padding:1px 6px;font-size:13px}
 .satir{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--cizgi);padding:8px 0}
 .satir:last-child{border:0}
 .satir .ic{flex:1;min-width:0}
-.ok{color:var(--iyi)}.hata{color:var(--tehlike)}
+.ok{color:var(--iyi)}.hata{color:var(--tehlike)}.uyari{color:var(--sari)}
+ol{padding-left:20px;margin:6px 0} li{margin:4px 0}
 a{color:#4fc3ff}
 </style>
 </head>
 <body>
 <div class="kutu">
- <h1>Kayak sertifikası → GitHub</h1>
- <p class="alt">Dosyalar bu cihazdan dışarı gönderilmez; sayfa yalnız GitHub'a yapıştırılacak metne çevirir. Bu sayfayı bilgisayarda açman daha kolay.</p>
+ <h1>Kayak sertifikası — Mac'siz</h1>
+ <p class="alt">Bu sayfayı <b>bilgisayarda</b> aç ve iş bitene kadar aynı tarayıcıda kal. Gizli anahtar yalnız bu tarayıcıda üretilir ve saklanır; hiçbir yere gönderilmez.</p>
 
- <div class="kart">
-  <b>1. Dosyaları seç</b>
-  <p class="alt" style="margin:8px 0 0">Sertifika (.p12)</p><input type="file" id="p12" accept=".p12,.pfx,application/x-pkcs12">
-  <p class="alt" style="margin:0">Profil (.mobileprovision)</p><input type="file" id="profil" accept=".mobileprovision">
+ <div class="kart" id="k1">
+  <h2>1. Sertifika isteği (CSR) oluştur</h2>
+  <p class="alt">Apple hesabının e-postası:</p>
+  <input type="email" id="eposta" placeholder="ornek@gmail.com" autocomplete="email">
+  <button class="dugme ana" id="csr-olustur">Anahtar + CSR oluştur</button>
+  <div id="csr-durum" class="alt"></div>
+ </div>
+
+ <div class="kart" id="k2">
+  <h2>2. Apple'da sertifikayı al</h2>
+  <ol class="alt">
+   <li><a href="https://developer.apple.com/account/resources/certificates/add" target="_blank" rel="noopener">Certificates → +</a> → <b>Apple Distribution</b> → Continue.</li>
+   <li>1. adımda inen <code>aksi-kayak.certSigningRequest</code> dosyasını yükle → Continue → <b>Download</b> (<code>distribution.cer</code>).</li>
+  </ol>
+  <p class="alt">İnen .cer dosyasını seç:</p>
+  <input type="file" id="cer" accept=".cer,.crt,.der">
+  <div id="cer-durum" class="alt"></div>
+ </div>
+
+ <div class="kart" id="k3">
+  <h2>3. Uygulama kimliği, cihazlar ve profil</h2>
+  <ol class="alt">
+   <li><a href="https://developer.apple.com/account/resources/identifiers/add/bundleId" target="_blank" rel="noopener">Identifiers → +</a> → App IDs → App → Description: <code>Kayak</code>, Bundle ID (Explicit): <code>systems.aksi.kayak</code> → Register. Ek yetenek seçme.</li>
+   <li><a href="https://developer.apple.com/account/resources/devices/list" target="_blank" rel="noopener">Devices</a> → <b>Register Multiple Devices</b> → Aksi Kayak yönetimindeki “Apple listesi (.txt)” dosyasını yükle. (Arkadaşların UDID'ini <a href="udid.html">udid.html</a> ile toplarsın.)</li>
+   <li><a href="https://developer.apple.com/account/resources/profiles/add" target="_blank" rel="noopener">Profiles → +</a> → <b>Ad Hoc</b> → App ID: Kayak → sertifika: 2. adımdaki → <b>Select All</b> cihazlar → ad: <code>Kayak Ad Hoc</code> → Generate → Download.</li>
+  </ol>
+  <p class="alt">İnen .mobileprovision dosyasını seç:</p>
+  <input type="file" id="profil" accept=".mobileprovision">
   <div id="profil-bilgi" class="alt"></div>
  </div>
 
- <div class="kart">
-  <b>2. GitHub'a üç gizli değer ekle</b>
-  <p class="alt"><a href="https://github.com/taylanaksongur/Aksi/settings/secrets/actions/new" target="_blank" rel="noopener">Aksi deposu → Settings → Secrets → Actions → New repository secret</a> sayfasında her biri için ad ve değeri yapıştır:</p>
-  <div class="satir"><div class="ic"><code>KAYAK_P12</code><div class="alt" id="d-p12">önce .p12 seç</div></div><button class="dugme" data-k="p12">Değeri kopyala</button></div>
-  <div class="satir"><div class="ic"><code>KAYAK_P12_SIFRE</code><div class="alt">.p12 dosyasının şifresi (sertifikayı veren yer söyler) — kendin yaz</div></div></div>
-  <div class="satir"><div class="ic"><code>KAYAK_PROFIL</code><div class="alt" id="d-profil">önce .mobileprovision seç</div></div><button class="dugme" data-k="profil">Değeri kopyala</button></div>
+ <div class="kart" id="k4">
+  <h2>4. GitHub'a üç gizli değer ekle</h2>
+  <p class="alt"><a href="https://github.com/taylanaksongur/Aksi/settings/secrets/actions/new" target="_blank" rel="noopener">Aksi deposu → Settings → Secrets and variables → Actions → New repository secret</a>. Her biri için adı yaz, değeri kopyalayıp yapıştır:</p>
+  <div class="satir"><div class="ic"><code>KAYAK_P12</code><div class="alt" id="d-p12">2. adımdan sonra hazır olur</div></div><button class="dugme" data-k="p12">Kopyala</button></div>
+  <div class="satir"><div class="ic"><code>KAYAK_P12_SIFRE</code><div class="alt" id="d-sifre">2. adımdan sonra hazır olur</div></div><button class="dugme" data-k="sifre">Kopyala</button></div>
+  <div class="satir"><div class="ic"><code>KAYAK_PROFIL</code><div class="alt" id="d-profil">3. adımdan sonra hazır olur</div></div><button class="dugme" data-k="profil">Kopyala</button></div>
+  <p class="alt">Yedek için .p12 dosyasını da indir ve şifresiyle birlikte güvenli bir yerde sakla: <button class="dugme" id="p12-indir">.p12 indir</button></p>
+  <p class="alt">Yeni cihaz eklediğinde yalnız 3. adımdaki profili yeniden indirip <code>KAYAK_PROFIL</code>'i güncellemen yeter.</p>
  </div>
 
  <div class="kart">
-  <b>3. Bitti</b>
-  <p class="alt">Bana “sertifikayı ekledim” yaz; uygulamayı yeniden derletirim. Birkaç dakika sonra <a href="./">Yükle sayfası</a> hazır olur.</p>
+  <h2>5. Bitti</h2>
+  <p class="alt">Bana “ekledim” yaz; uygulamayı yeniden derletirim. Birkaç dakika sonra <a href="./">Yükle sayfası</a> hazır olur.</p>
  </div>
 </div>
+<script src="forge.min.js"></script>
 <script>
+const $ = (s) => document.querySelector(s);
+const ls = { al: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, koy: (k, v) => { try { localStorage.setItem(k, v); } catch { } } };
 const deger = {};
-const b64 = (buf) => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
-async function oku(id, cb) {
-  document.getElementById(id).onchange = async (e) => {
-    const f = e.target.files[0]; if (!f) return;
-    const buf = await f.arrayBuffer(); deger[id] = b64(buf);
-    document.getElementById('d-' + id).innerHTML = '<span class="ok">✓ ' + f.name + ' hazır (' + Math.round(f.size / 1024) + ' KB)</span>';
-    if (cb) cb(buf);
-  };
+const indir = (ad, veri, tur) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([veri], { type: tur || 'application/octet-stream' })); a.download = ad; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+const binToU8 = (s) => Uint8Array.from(s, (c) => c.charCodeAt(0) & 255);
+const u8ToBin = (u) => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return s; };
+
+function anahtarDurum() {
+  const pem = ls.al('kayak-anahtar');
+  $('#csr-durum').innerHTML = pem ? '<span class="ok">✓ Anahtar bu tarayıcıda hazır.</span> CSR\'yi yeniden indirmek için: <button class="dugme" id="csr-tekrar">CSR indir</button>' : '';
+  $('#k1').classList.toggle('tamam', !!pem);
+  const t = $('#csr-tekrar'); if (t) t.onclick = () => indir('aksi-kayak.certSigningRequest', ls.al('kayak-csr'), 'application/pkcs10');
 }
-oku('p12');
-oku('profil', (buf) => {
+anahtarDurum();
+$('#eposta').value = ls.al('kayak-eposta') || '';
+
+$('#csr-olustur').onclick = () => {
+  const ep = $('#eposta').value.trim();
+  if (!/^\S+@\S+\.\S+$/.test(ep)) { alert('Apple hesabının e-postasını yaz'); return; }
+  if (ls.al('kayak-anahtar') && !confirm('Bu tarayıcıda zaten bir anahtar var. Yenisini üretirsen eskisiyle alınan sertifika kullanılamaz. Devam?')) return;
+  $('#csr-durum').textContent = 'Anahtar üretiliyor (birkaç saniye)…';
+  setTimeout(() => {
+    const k = forge.pki.rsa.generateKeyPair({ bits: 2048, e: 0x10001 });
+    const csr = forge.pki.createCertificationRequest();
+    csr.publicKey = k.publicKey;
+    csr.setSubject([{ name: 'emailAddress', value: ep }, { name: 'commonName', value: 'Aksi Kayak' }, { name: 'countryName', value: 'TR' }]);
+    csr.sign(k.privateKey, forge.md.sha256.create());
+    const csrPem = forge.pki.certificationRequestToPem(csr);
+    ls.koy('kayak-anahtar', forge.pki.privateKeyToPem(k.privateKey)); ls.koy('kayak-csr', csrPem); ls.koy('kayak-eposta', ep);
+    indir('aksi-kayak.certSigningRequest', csrPem, 'application/pkcs10');
+    anahtarDurum();
+  }, 50);
+};
+
+$('#cer').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const durum = $('#cer-durum');
+  try {
+    const pem = ls.al('kayak-anahtar'); if (!pem) throw new Error('Önce 1. adımı bu tarayıcıda yap.');
+    const ham = u8ToBin(new Uint8Array(await f.arrayBuffer()));
+    const cert = ham.startsWith('-----BEGIN') ? forge.pki.certificateFromPem(ham) : forge.pki.certificateFromAsn1(forge.asn1.fromDer(ham));
+    const anahtar = forge.pki.privateKeyFromPem(pem);
+    if (cert.publicKey.n.compareTo(anahtar.n) !== 0) throw new Error('Bu sertifika bu tarayıcıdaki anahtarla eşleşmiyor (başka bir CSR ile alınmış).');
+    const sifre = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+    const p12 = forge.pkcs12.toPkcs12Asn1(anahtar, [cert], sifre, { algorithm: '3des', friendlyName: 'Aksi Kayak' });
+    const p12Bin = forge.asn1.toDer(p12).getBytes();
+    deger.p12 = btoa(p12Bin); deger.sifre = sifre; deger.p12Dosya = binToU8(p12Bin);
+    const ad = cert.subject.getField('CN'), bitis = cert.validity.notAfter;
+    durum.innerHTML = `<span class="ok">✓ ${ad ? ad.value : 'Sertifika'} — bitiş ${bitis.toLocaleDateString('tr')}</span>`;
+    $('#d-p12').innerHTML = '<span class="ok">✓ hazır</span>'; $('#d-sifre').innerHTML = '<span class="ok">✓ hazır (rastgele üretildi)</span>';
+    $('#k2').classList.add('tamam');
+  } catch (er) { durum.innerHTML = '<span class="hata">' + er.message + '</span>'; }
+};
+
+$('#profil').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const buf = new Uint8Array(await f.arrayBuffer()); deger.profil = btoa(u8ToBin(buf));
+  $('#d-profil').innerHTML = '<span class="ok">✓ ' + f.name + ' hazır</span>';
   // .mobileprovision imzalı bir kap; içindeki plist düz metin olarak durur.
   const t = new TextDecoder('latin1').decode(buf), a = t.indexOf('<?xml'), z = t.indexOf('</plist>');
-  const bilgi = document.getElementById('profil-bilgi');
+  const bilgi = $('#profil-bilgi');
   if (a < 0 || z < 0) { bilgi.innerHTML = '<span class="hata">Profil okunamadı.</span>'; return; }
   const x = new DOMParser().parseFromString(t.slice(a, z + 8), 'application/xml');
-  const al = (k) => { const n = [...x.querySelectorAll('plist > dict > key')].find((e) => e.textContent === k); return n && n.nextElementSibling; };
-  const ad = al('Name'), takim = al('TeamName'), bitis = al('ExpirationDate'), cihaz = al('ProvisionedDevices'), herkes = al('ProvisionsAllDevices');
-  const ent = al('Entitlements'), appid = ent && [...ent.querySelectorAll('key')].find((e) => e.textContent === 'application-identifier');
+  const al = (k) => { const n = [...x.querySelectorAll('plist > dict > key')].find((el) => el.textContent === k); return n && n.nextElementSibling; };
+  const ad = al('Name'), bitis = al('ExpirationDate'), cihaz = al('ProvisionedDevices'), ent = al('Entitlements');
+  const appid = ent && [...ent.querySelectorAll('key')].find((el) => el.textContent === 'application-identifier');
   const bt = bitis ? new Date(bitis.textContent) : null, gecti = bt && bt < new Date();
-  bilgi.innerHTML = `Profil: <b>${ad ? ad.textContent : '?'}</b> · ${takim ? takim.textContent : ''}<br>
-    Uygulama kimliği: <code>${appid ? appid.nextElementSibling.textContent : '?'}</code><br>
-    Cihaz: ${herkes ? 'tüm cihazlar (kurumsal)' : (cihaz ? cihaz.children.length + ' kayıtlı cihaz' : '?')}<br>
-    Bitiş: <span class="${gecti ? 'hata' : 'ok'}">${bt ? bt.toLocaleDateString('tr') : '?'}${gecti ? ' — SÜRESİ DOLMUŞ' : ''}</span>`;
-});
+  bilgi.innerHTML = `Profil: <b>${ad ? ad.textContent : '?'}</b> · <code>${appid ? appid.nextElementSibling.textContent : '?'}</code><br>
+    ${cihaz ? cihaz.children.length + ' kayıtlı cihaz' : 'cihaz listesi yok'} · bitiş <span class="${gecti ? 'hata' : 'ok'}">${bt ? bt.toLocaleDateString('tr') : '?'}${gecti ? ' — SÜRESİ DOLMUŞ' : ''}</span>`;
+  $('#k3').classList.add('tamam');
+};
+
 document.querySelectorAll('[data-k]').forEach((b) => b.onclick = async () => {
-  const v = deger[b.dataset.k]; if (!v) { alert('Önce dosyayı seç'); return; }
-  try { await navigator.clipboard.writeText(v); b.textContent = 'Kopyalandı ✓'; setTimeout(() => b.textContent = 'Değeri kopyala', 2000); }
+  const v = deger[b.dataset.k]; if (!v) { alert('Önce ilgili adımı tamamla'); return; }
+  try { await navigator.clipboard.writeText(v); b.textContent = 'Kopyalandı ✓'; setTimeout(() => b.textContent = 'Kopyala', 2000); }
   catch { prompt('Kopyala:', v); }
 });
+$('#p12-indir').onclick = () => { if (!deger.p12Dosya) { alert('Önce 2. adımı tamamla'); return; } indir('aksi-kayak.p12', deger.p12Dosya, 'application/x-pkcs12'); alert('Şifre: ' + deger.sifre + '\nBunu da bir yere not et.'); };
 </script>
 </body>
 </html>
