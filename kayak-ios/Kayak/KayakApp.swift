@@ -75,6 +75,8 @@ final class Kopru: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUID
             }
         case "cikis":
             Konum.shared.cikis()
+        case "gizli":
+            Konum.shared.gizliAyarla((g["gizli"] as? Bool) ?? false)
         case "bildirimIzni":
             Bildirim.shared.izinIste()
         case "ayarlar":
@@ -205,6 +207,17 @@ final class Konum: NSObject, CLLocationManagerDelegate {
         if yeni { mod = 2; d.set(2, forKey: "mod"); Bildirim.shared.izinIste() }
         baslat()
         if yeni { sonGonderim = .distantPast }
+    }
+
+    // "Gizle": GPS tamamen kapanır (pil harcanmaz); "Görün" deyince hareket moduna döner, sunucu doğru modu sonra bildirir.
+    func gizliAyarla(_ gizli: Bool) {
+        if gizli {
+            guard mod != -1 else { return }
+            mod = -1; d.set(-1, forKey: "mod"); uygula()
+        } else if mod == -1 {
+            mod = 2; d.set(2, forKey: "mod"); sonGonderim = .distantPast; uygula()
+        }
+        Kopru.shared.durumGonder()
     }
 
     func cikis() {

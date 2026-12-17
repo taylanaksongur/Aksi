@@ -116,7 +116,7 @@ export class KayakDeposu {
     const ben = await this.kimlik(istek.headers.get('X-Kayak'));
     if (!ben) throw new Hata(401, 'Kayıt bulunamadı');
     if (yol === '/ben' && m === 'GET') {
-      return this.json(200, { durum: ben.durum, ad: ben.ad, renk: ben.renk, tid: ben.tid, gizli: !!ben.gizli, bitti: !!this.ayar.bitti, otAyar: this.otAyar(simdi) });
+      return this.json(200, { durum: ben.durum, ad: ben.ad, renk: ben.renk, tid: ben.tid, gizli: !!ben.gizli, bitti: !!this.ayar.bitti, otAyar: this.otAyar(simdi, ben) });
     }
     if (ben.durum !== 'onayli') throw new Hata(403, 'Onay bekleniyor');
     if (yol === '/harita' && m === 'GET') return this.json(200, this.harita(ben, simdi, Number(url.searchParams.get('ms')) || 0));
@@ -213,14 +213,16 @@ export class KayakDeposu {
   }
 
   // ---------- OwnTracks ----------
-  istenenMod(simdi) {
+  istenenMod(simdi, k) {
     if (this.ayar.bitti) return -1;
+    // Gizli kişi: uygulama GPS'i tamamen kapatır; OwnTracks seyreğe iner (sessizde komut alamaz, geri açılamaz).
+    if (k && k.gizli) return k.uygulama ? -1 : 1;
     if (this.sayac.n > KOTA_SIGORTA) return 1;
     const d = trDakika(simdi), a = saatDakika(this.ayar.acilis), b = saatDakika(this.ayar.kapanis);
     return a != null && b != null && d >= a && d < b ? 2 : 1;
   }
-  otAyar(simdi) {
-    return { monitoring: this.istenenMod(simdi), locatorInterval: this.ayar.aralik, locatorDisplacement: this.ayar.mesafe };
+  otAyar(simdi, k) {
+    return { monitoring: this.istenenMod(simdi, k), locatorInterval: this.ayar.aralik, locatorDisplacement: this.ayar.mesafe };
   }
   async owntracks(istek, simdi) {
     const sessiz = [{ _type: 'cmd', action: 'setConfiguration', configuration: { _type: 'configuration', monitoring: -1 } }];
@@ -244,7 +246,7 @@ export class KayakDeposu {
       for (const b of ben.bekleyenBildirim) if (simdi - b.zaman < 3600000) cevap.push({ _type: 'kayak-bildirim', baslik: b.baslik, metin: b.metin, etiket: b.etiket, acil: !!b.acil });
       ben.bekleyenBildirim = []; await this.kaydet(ben);
     }
-    const oa = this.otAyar(simdi), imza = oa.monitoring + '/' + oa.locatorInterval + '/' + oa.locatorDisplacement;
+    const oa = this.otAyar(simdi, ben), imza = oa.monitoring + '/' + oa.locatorInterval + '/' + oa.locatorDisplacement;
     if (ben.otImza !== imza) {
       ben.otImza = imza; await this.kaydet(ben);
       cevap.push({ _type: 'cmd', action: 'setConfiguration', configuration: { _type: 'configuration', ...oa } });
