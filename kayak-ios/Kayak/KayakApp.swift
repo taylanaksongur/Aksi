@@ -53,7 +53,12 @@ struct WebSayfa: UIViewRepresentable {
         w.scrollView.contentInsetAdjustmentBehavior = .never
         w.scrollView.bounces = false
         if #available(iOS 16.4, *) { w.isInspectable = true }
-        w.load(URLRequest(url: SAYFA))
+        // Sayfa her açılışta sunucudan doğrulanır (GitHub Pages 10 dk önbellek veriyor).
+        w.load(URLRequest(url: SAYFA, cachePolicy: .reloadRevalidatingCacheData))
+        NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak w] _ in
+            // Uzun süre arka planda kaldıysa (ör. 20 dk+) güncel sürümü yükle.
+            if Date().timeIntervalSince(Kopru.shared.sonYukleme) > 1200 { Kopru.shared.sonYukleme = Date(); w?.load(URLRequest(url: w?.url ?? SAYFA, cachePolicy: .reloadRevalidatingCacheData)) }
+        }
         context.coordinator.web = w
         return w
     }
@@ -64,6 +69,7 @@ struct WebSayfa: UIViewRepresentable {
 final class Kopru: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     static let shared = Kopru()
     weak var web: WKWebView?
+    var sonYukleme = Date()
 
     // Sayfadan gelen iletiler: window.webkit.messageHandlers.kayak.postMessage({ tur: ... })
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
