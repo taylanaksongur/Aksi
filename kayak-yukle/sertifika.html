@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0f1430">
+<title>Kayak sertifikası → GitHub</title>
+<style>
+:root{--zemin:#0f1430;--p1:#181f45;--p2:#20295a;--cizgi:#2c3670;--vurgu:#4a63ff;--iyi:#36d39a;--sari:#ffbf5e;--tehlike:#ff6b81;--yazi:#e8ecff;--soluk:#9aa3d6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--zemin);color:var(--yazi);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:calc(env(safe-area-inset-top) + 20px) 18px 40px}
+.kutu{max-width:560px;margin:0 auto}
+h1{font-size:24px}
+.alt{color:var(--soluk);font-size:14px}
+.kart{background:var(--p1);border:1px solid var(--cizgi);border-radius:16px;padding:16px;margin:14px 0}
+input[type=file]{width:100%;margin:6px 0 10px;color:var(--soluk)}
+.dugme{min-height:44px;border-radius:12px;border:1px solid var(--cizgi);background:var(--p2);color:var(--yazi);font-weight:600;padding:0 14px;margin:4px 6px 0 0}
+.dugme.ana{background:var(--vurgu);border-color:var(--vurgu);color:#fff}
+code{background:#0a0e24;border:1px solid var(--cizgi);border-radius:6px;padding:1px 6px;font-size:13px}
+.satir{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--cizgi);padding:8px 0}
+.satir:last-child{border:0}
+.satir .ic{flex:1;min-width:0}
+.ok{color:var(--iyi)}.hata{color:var(--tehlike)}
+a{color:#4fc3ff}
+</style>
+</head>
+<body>
+<div class="kutu">
+ <h1>Kayak sertifikası → GitHub</h1>
+ <p class="alt">Dosyalar bu cihazdan dışarı gönderilmez; sayfa yalnız GitHub'a yapıştırılacak metne çevirir. Bu sayfayı bilgisayarda açman daha kolay.</p>
+
+ <div class="kart">
+  <b>1. Dosyaları seç</b>
+  <p class="alt" style="margin:8px 0 0">Sertifika (.p12)</p><input type="file" id="p12" accept=".p12,.pfx,application/x-pkcs12">
+  <p class="alt" style="margin:0">Profil (.mobileprovision)</p><input type="file" id="profil" accept=".mobileprovision">
+  <div id="profil-bilgi" class="alt"></div>
+ </div>
+
+ <div class="kart">
+  <b>2. GitHub'a üç gizli değer ekle</b>
+  <p class="alt"><a href="https://github.com/taylanaksongur/Aksi/settings/secrets/actions/new" target="_blank" rel="noopener">Aksi deposu → Settings → Secrets → Actions → New repository secret</a> sayfasında her biri için ad ve değeri yapıştır:</p>
+  <div class="satir"><div class="ic"><code>KAYAK_P12</code><div class="alt" id="d-p12">önce .p12 seç</div></div><button class="dugme" data-k="p12">Değeri kopyala</button></div>
+  <div class="satir"><div class="ic"><code>KAYAK_P12_SIFRE</code><div class="alt">.p12 dosyasının şifresi (sertifikayı veren yer söyler) — kendin yaz</div></div></div>
+  <div class="satir"><div class="ic"><code>KAYAK_PROFIL</code><div class="alt" id="d-profil">önce .mobileprovision seç</div></div><button class="dugme" data-k="profil">Değeri kopyala</button></div>
+ </div>
+
+ <div class="kart">
+  <b>3. Bitti</b>
+  <p class="alt">Bana “sertifikayı ekledim” yaz; uygulamayı yeniden derletirim. Birkaç dakika sonra <a href="./">Yükle sayfası</a> hazır olur.</p>
+ </div>
+</div>
+<script>
+const deger = {};
+const b64 = (buf) => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+async function oku(id, cb) {
+  document.getElementById(id).onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const buf = await f.arrayBuffer(); deger[id] = b64(buf);
+    document.getElementById('d-' + id).innerHTML = '<span class="ok">✓ ' + f.name + ' hazır (' + Math.round(f.size / 1024) + ' KB)</span>';
+    if (cb) cb(buf);
+  };
+}
+oku('p12');
+oku('profil', (buf) => {
+  // .mobileprovision imzalı bir kap; içindeki plist düz metin olarak durur.
+  const t = new TextDecoder('latin1').decode(buf), a = t.indexOf('<?xml'), z = t.indexOf('</plist>');
+  const bilgi = document.getElementById('profil-bilgi');
+  if (a < 0 || z < 0) { bilgi.innerHTML = '<span class="hata">Profil okunamadı.</span>'; return; }
+  const x = new DOMParser().parseFromString(t.slice(a, z + 8), 'application/xml');
+  const al = (k) => { const n = [...x.querySelectorAll('plist > dict > key')].find((e) => e.textContent === k); return n && n.nextElementSibling; };
+  const ad = al('Name'), takim = al('TeamName'), bitis = al('ExpirationDate'), cihaz = al('ProvisionedDevices'), herkes = al('ProvisionsAllDevices');
+  const ent = al('Entitlements'), appid = ent && [...ent.querySelectorAll('key')].find((e) => e.textContent === 'application-identifier');
+  const bt = bitis ? new Date(bitis.textContent) : null, gecti = bt && bt < new Date();
+  bilgi.innerHTML = `Profil: <b>${ad ? ad.textContent : '?'}</b> · ${takim ? takim.textContent : ''}<br>
+    Uygulama kimliği: <code>${appid ? appid.nextElementSibling.textContent : '?'}</code><br>
+    Cihaz: ${herkes ? 'tüm cihazlar (kurumsal)' : (cihaz ? cihaz.children.length + ' kayıtlı cihaz' : '?')}<br>
+    Bitiş: <span class="${gecti ? 'hata' : 'ok'}">${bt ? bt.toLocaleDateString('tr') : '?'}${gecti ? ' — SÜRESİ DOLMUŞ' : ''}</span>`;
+});
+document.querySelectorAll('[data-k]').forEach((b) => b.onclick = async () => {
+  const v = deger[b.dataset.k]; if (!v) { alert('Önce dosyayı seç'); return; }
+  try { await navigator.clipboard.writeText(v); b.textContent = 'Kopyalandı ✓'; setTimeout(() => b.textContent = 'Değeri kopyala', 2000); }
+  catch { prompt('Kopyala:', v); }
+});
+</script>
+</body>
+</html>

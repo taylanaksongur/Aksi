@@ -1,28 +1,105 @@
-name: Kayak iOS (imzasız IPA)
-# kayak-ios/ değişince macOS'ta derler; Kayak.ipa'yı (imzasız) eser olarak yükler.
+name: Kayak iOS (IPA, varsa imzalı)
+# kayak-ios/ değişince macOS'ta derler. İmzasız Kayak.ipa eser olarak yüklenir.
+# Sertifika gizlileri varsa (KAYAK_P12, KAYAK_P12_SIFRE, KAYAK_PROFIL; base64 — aksi.systems/Aksi/kayak-yukle/sertifika.html ile hazırlanır)
+# Apple codesign ile imzalanır ve kayak-yukle/ klasörüne (Kayak.ipa + manifest.plist + surum.json) yazılır:
+# aksi.systems/Aksi/kayak-yukle/ sayfasındaki "Yükle" düğmesi buradan kurar.
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths: ['kayak-ios/**', '.github/workflows/kayak-ios.yml']
+permissions:
+  contents: write
+concurrency: kayak-ios
 jobs:
   ipa:
     runs-on: macos-15
+    env:
+      P12: ${{ secrets.KAYAK_P12 }}
+      P12_SIFRE: ${{ secrets.KAYAK_P12_SIFRE }}
+      PROFIL: ${{ secrets.KAYAK_PROFIL }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 30
       - name: XcodeGen
         run: brew install xcodegen
-      - name: Derle
+      - name: Derle (imzasız)
         working-directory: kayak-ios
         run: |
           xcodegen generate
           xcodebuild -project Kayak.xcodeproj -target Kayak -configuration Release -sdk iphoneos \
-            SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tail -60
+            SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tail -40
           test -d build/Release-iphoneos/Kayak.app
           mkdir -p Payload && cp -R build/Release-iphoneos/Kayak.app Payload/
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $GITHUB_RUN_NUMBER" Payload/Kayak.app/Info.plist
           zip -qry Kayak.ipa Payload
-          ls -la Kayak.ipa
       - uses: actions/upload-artifact@v4
         with:
           name: Kayak-ipa
           path: kayak-ios/Kayak.ipa
+      - name: İmzala ve yükleme sayfasına koy
+        if: env.P12 != '' && env.PROFIL != ''
+        working-directory: kayak-ios
+        run: |
+          set -e
+          echo "$P12" | tr -d ' \r\n' | base64 -D > c.p12
+          echo "$PROFIL" | tr -d ' \r\n' | base64 -D > p.mobileprovision
+          KC="$RUNNER_TEMP/kayak.keychain-db"
+          security create-keychain -p gecici "$KC"
+          security set-keychain-settings "$KC"
+          security unlock-keychain -p gecici "$KC"
+          security import c.p12 -k "$KC" -P "$P12_SIFRE" -T /usr/bin/codesign
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          security set-key-partition-list -S apple-tool:,apple: -s -k gecici "$KC" >/dev/null
+          security cms -D -i p.mobileprovision > p.plist
+          /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' p.plist > ent.plist
+          TEAM=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' p.plist)
+          APPID=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' p.plist)
+          BID="${APPID#$TEAM.}"
+          case "$BID" in
+            '*') BID=systems.aksi.kayak ;;
+            *'*') BID="${BID%\*}kayak" ;;
+          esac
+          /usr/libexec/PlistBuddy -c "Set :application-identifier $TEAM.$BID" ent.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BID" Payload/Kayak.app/Info.plist
+          cp p.mobileprovision Payload/Kayak.app/embedded.mobileprovision
+          KIMLIK=$(security find-identity -v -p codesigning "$KC" | awk 'NR==1{print $2}')
+          test -n "$KIMLIK"
+          codesign -f -s "$KIMLIK" --keychain "$KC" --entitlements ent.plist --generate-entitlement-der Payload/Kayak.app
+          codesign -v --verbose=2 Payload/Kayak.app
+          rm -f Kayak-imzali.ipa && zip -qry Kayak-imzali.ipa Payload
+          SURUM="1.0.$GITHUB_RUN_NUMBER"
+          PROFIL_AD=$(/usr/libexec/PlistBuddy -c 'Print :Name' p.plist)
+          BITIS=$(/usr/libexec/PlistBuddy -c 'Print :ExpirationDate' p.plist)
+          CIHAZ=$(/usr/libexec/PlistBuddy -c 'Print :ProvisionedDevices' p.plist 2>/dev/null | grep -c '^ ' || true)
+          mkdir -p ../kayak-yukle
+          cp Kayak-imzali.ipa ../kayak-yukle/Kayak.ipa
+          cat > ../kayak-yukle/manifest.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict><key>items</key><array><dict>
+          <key>assets</key><array>
+          <dict><key>kind</key><string>software-package</string><key>url</key><string>https://aksi.systems/Aksi/kayak-yukle/Kayak.ipa?v=$GITHUB_RUN_NUMBER</string></dict>
+          <dict><key>kind</key><string>display-image</string><key>url</key><string>https://aksi.systems/snowboard/icon-192.png</string></dict>
+          <dict><key>kind</key><string>full-size-image</string><key>url</key><string>https://aksi.systems/snowboard/icon-512.png</string></dict>
+          </array>
+          <key>metadata</key><dict>
+          <key>bundle-identifier</key><string>$BID</string>
+          <key>bundle-version</key><string>$SURUM</string>
+          <key>kind</key><string>software</string>
+          <key>title</key><string>Kayak</string>
+          </dict></dict></array></dict></plist>
+          PLIST
+          sed -i '' 's/^          //' ../kayak-yukle/manifest.plist
+          printf '{"surum":"%s","tarih":"%s","paket":"%s","profil":"%s","bitis":"%s","cihaz":%s}\n' \
+            "$SURUM" "$(date -u +%Y-%m-%dT%H:%MZ)" "$BID" "$PROFIL_AD" "$BITIS" "${CIHAZ:-0}" > ../kayak-yukle/surum.json
+          security delete-keychain "$KC"; rm -f c.p12 p.mobileprovision p.plist ent.plist
+          cd ..
+          git config user.name "aksi-kayak-ios"; git config user.email "actions@users.noreply.github.com"
+          git add kayak-yukle/Kayak.ipa kayak-yukle/manifest.plist kayak-yukle/surum.json
+          git commit -m "Kayak iOS: imzalı sürüm $SURUM" || exit 0
+          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 5; done
+      - name: Sertifika yoksa
+        if: env.P12 == '' || env.PROFIL == ''
+        run: echo "::notice::Sertifika gizlileri yok; yalnız imzasız IPA üretildi (KAYAK_P12, KAYAK_P12_SIFRE, KAYAK_PROFIL)."
