@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1430">
+<meta name="robots" content="noindex">
+<title>Aksi · Widget bağla</title>
+<link rel="stylesheet" href="ev-ortak.css">
+<style>
+[hidden]{display:none!important}
+#kod{font:600 28px "IBM Plex Mono",ui-monospace,monospace;letter-spacing:.2em;text-align:center;text-transform:uppercase;min-height:60px}
+.wl{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.wl div{flex:1;min-width:0}.wl b{display:block}
+.geri{display:inline-flex;align-items:center;min-height:44px;color:var(--muted);text-decoration:none}
+</style>
+</head>
+<body>
+<main>
+  <a class="geri" href="/Aksi/">‹ Aksi</a>
+  <h1>Widget bağla</h1>
+
+  <form class="kart" id="giris" hidden>
+    <h2>Önce giriş yap</h2>
+    <p class="not">Safari, ana ekrandaki Aksi uygulamasından ayrı giriş ister. Bir kez yeterli.</p>
+    <label for="g-ad">Kullanıcı adı</label><input id="g-ad" autocomplete="username" autocapitalize="none" autocorrect="off" required>
+    <label for="g-sifre">Şifre</label><input id="g-sifre" type="password" autocomplete="current-password" required>
+    <div class="sira"><button id="g-btn">Giriş yap</button></div>
+    <p class="hata" id="g-hata" role="alert"></p>
+  </form>
+
+  <form class="kart" id="onay" hidden>
+    <h2>Koddaki widget'a izin ver</h2>
+    <p class="not">Kod, ana ekranındaki Aksi widget'ında yazanla aynı olmalı. Başkasının gönderdiği bir kodu onaylama: onaylanan widget evdeki cihazları açıp kapatabilir.</p>
+    <label for="kod">Widget'taki kod</label><input id="kod" maxlength="7" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" required>
+    <div class="sira"><button id="o-btn">Onayla</button></div>
+    <p class="hata" id="o-hata" role="status"></p>
+  </form>
+
+  <section class="kart" id="liste" hidden>
+    <h2>Bağlı widget'lar</h2>
+    <div id="wler"></div>
+    <p class="not">Widget ayarlara, kullanıcılara ve kameralara erişemez. Şifreni değiştirince bağlantılar kopar.</p>
+  </section>
+</main>
+<script src="hesap.js"></script>
+<script src="ev-ortak.js"></script>
+<script>
+'use strict';
+const E = aksiEv, $ = s => document.querySelector(s);
+const tarih = t => new Date(t).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' });
+const gelen = decodeURIComponent(location.hash.slice(1)).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+if (gelen) $('#kod').value = gelen;
+
+async function ac() {
+  const var_ = E.oturumVar();
+  $('#giris').hidden = var_; $('#onay').hidden = $('#liste').hidden = !var_;
+  if (var_) await listele();
+}
+async function listele() {
+  try {
+    const { widgetlar } = await E.istek('GET', '/widgetlar');
+    $('#wler').innerHTML = widgetlar.length ? widgetlar.map(w => `<div class="wl"><div><b>${E.esc(w.ad)} widget'ı</b><span class="not">${tarih(w.olusturma)} bağlandı</span></div><button type="button" class="ikincil" data-id="${E.esc(w.id)}" aria-label="${E.esc(w.ad)} widget'ını kaldır">Kaldır</button></div>`).join('')
+      : '<p class="not">Henüz bağlı widget yok.</p>';
+  } catch (e) { $('#wler').innerHTML = `<p class="not">${E.esc(e.message)}</p>`; if (e.durum === 403) $('#o-btn').disabled = true; }
+}
+$('#giris').onsubmit = async e => {
+  e.preventDefault(); $('#g-btn').disabled = true; $('#g-hata').textContent = '';
+  try { await hesap.giris($('#g-ad').value.trim(), $('#g-sifre').value); $('#g-sifre').value = ''; await ac(); }
+  catch (x) { $('#g-hata').textContent = x.message; } finally { $('#g-btn').disabled = false; }
+};
+$('#onay').onsubmit = async e => {
+  e.preventDefault(); const h = $('#o-hata'); $('#o-btn').disabled = true; h.className = 'hata'; h.textContent = '';
+  try {
+    const r = await E.istek('POST', '/widgetlar/onay', { kod: $('#kod').value });
+    h.className = 'hata tamam'; h.textContent = r.ad + " widget'ı bağlandı. Ana ekrana dön ve widget'ta “Onayladım”a dokun.";
+    $('#kod').value = ''; history.replaceState(null, '', location.pathname + location.search); await listele();
+  } catch (x) { h.textContent = x.message; } finally { $('#o-btn').disabled = false; }
+};
+$('#wler').onclick = async e => {
+  const b = e.target.closest('button[data-id]'); if (!b) return; b.disabled = true;
+  try { await E.istek('DELETE', '/widgetlar/' + b.dataset.id); } catch (x) { $('#o-hata').textContent = x.message; } await listele();
+};
+addEventListener('aksi-cikis', ac);
+ac();
+</script>
+</body>
+</html>

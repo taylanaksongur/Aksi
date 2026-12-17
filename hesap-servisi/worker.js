@@ -23,6 +23,19 @@ const KISISEL_SINIR = 64 * 1024;
 const ORTAK_SINIR = 512 * 1024;
 const GOVDE_SINIR = 600 * 1024;
 
+// ---------- iPhone widget'ları ----------
+// Widget'a şifre girilemez: kendi belirtecini alır, ekranda kısa bir kod gösterir, yönetici kodu widget.html'de onaylar.
+// Widget belirteci (w_…) oturum DEĞİLDİR: yalnız durum okur ve cihaz komutu gönderir; ayar, kullanıcı, kurulum yollarına giremez.
+const WIDGET_KOD_MS = 10 * 60000;          // onay kodu 10 dk geçerli
+const WIDGET_MS = 180 * 86400000;          // 180 gün hiç kullanılmazsa düşer
+const WIDGET_DENEME = 10;                  // IP başına 15 dk'da en çok 10 yeni kod
+const WIDGET_BEKLEYEN = 30;                // aynı anda onay bekleyen en çok kod
+const WIDGET_HARF = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // karışan harfler (I, O, 0, 1) yok; 32 harf
+const ODA_AD = { salon: 'Salon', yemek: 'Yemek alanı', mutfak: 'Mutfak', antre: 'Antre', wc: 'WC', merdiven: 'Merdiven', veranda: 'Veranda', bahce: 'Bahçe',
+  cocuk: 'Çocuk odası', banyo2: 'Banyo', yatak: 'Yatak odası', muzik: 'Müzik odası', hol: 'Hol', koridor: 'Koridor', dus: 'Duş', giyinme: 'Giyinme odası',
+  sol3: 'Sol teras', calisma: 'Çalışma odası', banyo3: 'Banyo', merdiven3: 'Merdiven', sag3: 'Sağ teras' };
+const ISIK_TUR = ['spot', 'pendant', 'sconce', 'lamp', 'strip'];
+
 // ---------- gruplar: her aile ayrı Durable Object. "aksi" ilk (mevcut) gruptur, verisi yerinde kalır. ----------
 const ANA = 'aksi';
 const DIZIN = '~dizin';   // kullanıcı adı -> grup (adlar tüm evlerde tektir, girişte ev kodu gerekmez)
@@ -189,6 +202,8 @@ export class HesapDeposu extends DurableObject {
       CREATE TABLE IF NOT EXISTS kopru_izin (ad TEXT PRIMARY KEY, ozet TEXT NOT NULL, bitis INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS denemeler (
         anahtar TEXT PRIMARY KEY, sayi INTEGER NOT NULL, baslangic INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS widgetlar (
+        ozet TEXT PRIMARY KEY, kod TEXT, ad TEXT NOT NULL, kullanici_id TEXT, bitis INTEGER NOT NULL, olusturma INTEGER NOT NULL, son INTEGER);
     `);
     this.sahte = null; // olmayan kullanıcıda da aynı süreyi harcamak için
   }
@@ -302,6 +317,11 @@ export class HesapDeposu extends DurableObject {
     const m = request.method;
     const ip = request.headers.get('CF-Connecting-IP') || 'yerel';
 
+    if (yol === '/widget/kod' && m === 'POST') return this.widgetKod(await this.govde(request), ip);
+    const wb = (request.headers.get('Authorization') || '').match(/^Bearer\s+(w_[A-Za-z0-9_-]{40,60})$/);
+    if (yol === '/durum' && m === 'GET' && url.searchParams.has('widget')) return this.widgetDurum(request, wb && wb[1]);
+    if (wb) return this.widgetIstek(request, wb[1], yol, m);
+
     if (yol === '/durum' && m === 'GET') return yanit(200, { kurulu: this.kullaniciSayisi() > 0 });
     if (yol === '/kurulum' && m === 'POST') return this.kurulum(await this.govde(request));
     if (yol === '/giris' && m === 'POST') return this.giris(await this.govde(request), ip);
@@ -400,6 +420,7 @@ export class HesapDeposu extends DurableObject {
       this.sql.exec('INSERT OR REPLACE INTO kopru_izin (ad, ozet, bitis) VALUES (?,?,?)', ad, await sha256(izin), Date.now() + 86400000);
       return yanit(201, { ad, izin, grup: this.grup, kod: this.grup + '.' + izin });
     }
+    if (yol === '/widgetlar' || yol.startsWith('/widgetlar/')) return this.widgetYonet(request, yol, m, ben);
     if (yol === '/sifre' && m === 'POST') return this.sifreDegistir(await this.govde(request), oturum, ip);
 
     if (yol === '/ayarlar/kisisel') {
@@ -563,6 +584,7 @@ export class HesapDeposu extends DurableObject {
     this.sql.exec('UPDATE kullanicilar SET tuz = ?, ozet = ?, tur = ? WHERE id = ?', s.tuz, s.ozet, s.tur, ben.id);
     // Bu kullanıcının diğer oturumları kapanır, bu oturum kalır.
     this.sql.exec('DELETE FROM oturumlar WHERE kullanici_id = ? AND ozet != ?', ben.id, oturum.ozet);
+    this.sql.exec('DELETE FROM widgetlar WHERE kullanici_id = ?', ben.id);
     return yanit(200, { tamam: true });
   }
 
@@ -591,6 +613,96 @@ export class HesapDeposu extends DurableObject {
     if (simdi - o.uzatma > UZATMA_ARALIGI_MS)
       this.sql.exec('UPDATE oturumlar SET bitis = ?, uzatma = ? WHERE ozet = ?', simdi + OTURUM_MS, simdi, ozet);
     return { ozet, kullanici: k };
+  }
+
+  // ---------- widget ----------
+  // Kod isteme oturumsuzdur: verilen belirteç, yönetici kodu onaylayana kadar hiçbir şeye yetmez.
+  async widgetKod(b, ip) {
+    const ad = b.ad === 'Tekne' ? 'Tekne' : 'Ev', simdi = Date.now();
+    this.denemeAyir([['w:' + await sha256(ip), WIDGET_DENEME]]);
+    const belirtec = 'w_' + b64url(rastgele(32)), ozet = await sha256(belirtec);
+    this.sql.exec('DELETE FROM widgetlar WHERE bitis < ?', simdi);
+    if (this.sql.exec('SELECT COUNT(*) AS n FROM widgetlar WHERE kullanici_id IS NULL').one().n >= WIDGET_BEKLEYEN) throw new Hata(429, 'Onay bekleyen çok kod var, 10 dk sonra dene');
+    let kod;
+    do { kod = [...rastgele(6)].map(x => WIDGET_HARF[x % 32]).join(''); } while (this.sql.exec('SELECT ozet FROM widgetlar WHERE kod = ?', kod).toArray()[0]);
+    this.sql.exec('INSERT INTO widgetlar (ozet, kod, ad, bitis, olusturma) VALUES (?,?,?,?,?)', ozet, kod, ad, simdi + WIDGET_KOD_MS, simdi);
+    return yanit(201, { kod, belirtec, bitis: simdi + WIDGET_KOD_MS });
+  }
+  // Geçerli ve onaylı widget → aile rolünde kısıtlı kullanıcı (köprünün yönetici yolları kapalı kalır).
+  async widgetAl(belirtec) {
+    if (!belirtec) return null;
+    const ozet = await sha256(belirtec), simdi = Date.now();
+    const w = this.sql.exec('SELECT * FROM widgetlar WHERE ozet = ? AND bitis > ?', ozet, simdi).toArray()[0];
+    if (!w) return null;
+    if (!w.kullanici_id) return { bekliyor: true };
+    const k = this.kullaniciBul('id', w.kullanici_id);
+    if (!k || k.rol !== 'yonetici') return null;
+    if (simdi - (w.son || 0) > UZATMA_ARALIGI_MS) this.sql.exec('UPDATE widgetlar SET son = ?, bitis = ? WHERE ozet = ?', simdi, simdi + WIDGET_MS, ozet);
+    return { ben: { ...k, rol: 'aile', alanlar: JSON.stringify(ALANLAR) } };
+  }
+  async widgetIstek(request, belirtec, yol, m) {
+    const w = await this.widgetAl(belirtec);
+    if (!w || !w.ben) throw new Hata(401, 'Widget bağlı değil');
+    if (yol === '/ben' && m === 'GET') {   // köprü belirteci buradan doğrular
+      if ((new URL(request.url).searchParams.get('grup') || ANA) !== this.grup) throw new Hata(403, 'Bu widget bu eve ait değil');
+      return yanit(200, { kullanici: this.disaVer(w.ben), grup: this.grup });
+    }
+    const c = yol.match(/^\/kopru\/ihost(\/cihaz\/[^/]+)$/);
+    if (c && m === 'POST') return this.kopruIlet(request, 'ihost', c[1], w.ben, m);
+    throw new Hata(403, 'Widget buna erişemez');
+  }
+  // Her zaman 200 döner: {bagli:false} | {bagli:true, kopru:false} | {bagli:true, kopru:true, cihazlar, tekne, uyari}
+  async widgetDurum(request, belirtec) {
+    const w = await this.widgetAl(belirtec);
+    if (!w || !w.ben) return yanit(200, { bagli: false, bekliyor: !!(w && w.bekliyor) });
+    let j;
+    try {
+      const r = await this.kopruIlet(new Request(request.url.split('?')[0], { headers: { Authorization: 'Bearer ' + belirtec } }), 'ihost', '/cihazlar', w.ben, 'GET');
+      if (!r.ok) throw 0;
+      j = await r.json();
+    } catch { return yanit(200, { bagli: true, kopru: false }); }
+    const acc = {};
+    try {
+      const k = ((this.ayarOku('ortak', 'alan', 'ev').veri || {}).ayarlar || {})['aksongur-aksesuarlar'];
+      for (const a of Object.values(JSON.parse((k && k.deger) || '{}'))) if (a && a.extId) acc[a.extId] = a;
+    } catch { }
+    const cihazlar = [], tekne = [], uyari = [];
+    for (const c of j.cihazlar || []) {
+      const a = acc[c.id], id = String(c.id);
+      if (id.startsWith('merossh:')) {
+        if (/tekne/i.test(c.hub || '')) tekne.push({ ad: c.ad, tur: c.alarmTur, alarm: c.alarm ?? null, cevrimici: !!c.cevrimici, pil: c.pil ?? null, zaman: c.alarmZaman || null });
+        else if (c.alarm === true && c.alarmTur !== 'kapi') uyari.push(a ? a.name : c.ad);
+        continue;
+      }
+      if ((typeof c.acik !== 'boolean' && c.tur !== 'tv') || c.tur === 'thermostat') continue;
+      const parca = String(c.ad || '').split(' · ');
+      const tur = c.tur === 'tv' ? 'tv' : a ? (ISIK_TUR.includes(a.kind) ? 'isik' : 'priz') : /light/i.test(c.tur || '') ? 'isik' : 'priz';
+      const d = { id, ad: String((a && a.name) || parca[parca.length - 1] || 'Cihaz').slice(0, 40), oda: a ? ODA_AD[a.room] || '' : parca.length > 1 ? parca[0].slice(0, 30) : '',
+        kat: (a && a.floor) || (a ? 1 : 0), tur, acik: c.acik === true, cevrimici: c.cevrimici !== false };
+      if (id.startsWith('lg:')) Object.assign(d, { ses: c.ses ?? null, sessiz: !!c.sessiz });
+      cihazlar.push(d);
+    }
+    return yanit(200, { bagli: true, kopru: true, cihazlar, tekne, uyari });
+  }
+  async widgetYonet(request, yol, m, ben) {
+    if (ben.rol !== 'yonetici') throw new Hata(403, 'Widget bağlamayı yalnız yönetici yapar');
+    if (this.grup !== ANA) throw new Hata(403, 'Widget şimdilik yalnız ana evde');
+    const simdi = Date.now();
+    if (yol === '/widgetlar' && m === 'GET') return yanit(200, { widgetlar: this.sql.exec('SELECT ozet, ad, olusturma, son FROM widgetlar WHERE kullanici_id = ? AND bitis > ? ORDER BY olusturma', ben.id, simdi).toArray()
+      .map(w => ({ id: w.ozet.slice(0, 16), ad: w.ad, olusturma: w.olusturma, son: w.son })) });
+    const alt = decodeURIComponent(yol.slice('/widgetlar/'.length));
+    if (yol === '/widgetlar/onay' && m === 'POST') {
+      const kod = String((await this.govde(request)).kod || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const w = this.sql.exec('SELECT ozet, ad FROM widgetlar WHERE kod = ? AND kullanici_id IS NULL AND bitis > ?', kod, simdi).toArray()[0];
+      if (!w) throw new Hata(404, 'Kod bulunamadı ya da süresi doldu. Widget’ta yeni kod al');
+      this.sql.exec('UPDATE widgetlar SET kullanici_id = ?, kod = NULL, son = ?, bitis = ? WHERE ozet = ?', ben.id, simdi, simdi + WIDGET_MS, w.ozet);
+      return yanit(200, { ad: w.ad });
+    }
+    if (m === 'DELETE' && /^[0-9a-f]{16}$/.test(alt)) {
+      this.sql.exec('DELETE FROM widgetlar WHERE substr(ozet, 1, 16) = ? AND kullanici_id = ?', alt, ben.id);
+      return yanit(200, { tamam: true });
+    }
+    throw new Hata(404, 'Bulunamadı');
   }
 
   async kullaniciEkle(b) {
@@ -625,6 +737,7 @@ export class HesapDeposu extends DurableObject {
       this.sql.exec('UPDATE kullanicilar SET tuz = ?, ozet = ?, tur = ? WHERE id = ?', s.tuz, s.ozet, s.tur, id);
       // Şifre sıfırlanınca o kullanıcının diğer oturumları kapanır (yönetici kendini sıfırlıyorsa bu oturum kalır).
       this.sql.exec('DELETE FROM oturumlar WHERE kullanici_id = ? AND ozet != ?', id, oturum.ozet);
+      this.sql.exec('DELETE FROM widgetlar WHERE kullanici_id = ?', id);
     }
     return yanit(200, { kullanici: this.disaVer(this.kullaniciBul('id', id), true) });
   }
@@ -634,6 +747,7 @@ export class HesapDeposu extends DurableObject {
     if (!k) throw new Hata(404, 'Kullanıcı bulunamadı');
     if (k.rol === 'yonetici' && this.yoneticiSayisi() <= 1) throw new Hata(409, 'Son yönetici silinemez');
     this.sql.exec('DELETE FROM oturumlar WHERE kullanici_id = ?', id);
+    this.sql.exec('DELETE FROM widgetlar WHERE kullanici_id = ?', id);
     this.sql.exec('DELETE FROM kisisel WHERE kullanici_id = ?', id);
     this.sql.exec('DELETE FROM kullanicilar WHERE id = ?', id);
     this.env.HESAP.get(this.env.HESAP.idFromName(DIZIN)).dizinBirak(k.kullanici, this.grup).catch(() => {});

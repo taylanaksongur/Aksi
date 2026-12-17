@@ -63,3 +63,12 @@ Tüm istekler ve yanıtlar JSON biçimindedir. Oturum gereken isteklerde `Author
 - `PUT/GET/DELETE /gizli/imou` (yönetici): Imou appId/appSecret; okurken secret dönmez.
 - Kamera servisi evin Imou bilgilerini `IcKamera` iç kapısından (servis bağlantısı, entrypoint) alır; internetten ulaşılamaz, gizli anahtar gerekmez.
 - Test: `node test.mjs worker.js` (miniflare; 34 yalıtım testi).
+
+## iPhone widget'ları (Aralık 2026)
+
+- Widget'a şifre girilmez. `POST /widget/kod {ad}` 10 dk geçerli bir kod ve widget'ın kendi belirtecini (`w_…`) verir; belirteç onaylanana kadar hiçbir şeye yetmez.
+- Yönetici kodu `widget.html` sayfasında onaylar (`POST /widgetlar/onay {kod}`). Aynı sayfadan bağlı widget'lar kaldırılır (`GET /widgetlar`, `DELETE /widgetlar/{id}`).
+- `GET /durum?widget=ev`: her zaman 200; `{bagli, bekliyor}` ya da `{bagli, kopru, cihazlar, tekne, uyari}`.
+- Widget belirteci yalnız durumu okur ve `POST /kopru/ihost/cihaz/{id}` gönderir. Ayar, kullanıcı, kamera ve köprü kurulum yolları 403 döner.
+- Şifre değişince o kullanıcının widget'ları da kopar; 180 gün kullanılmayan düşer. Şimdilik yalnız ana ev.
+- Test: `node test-widget.mjs worker.js`.
