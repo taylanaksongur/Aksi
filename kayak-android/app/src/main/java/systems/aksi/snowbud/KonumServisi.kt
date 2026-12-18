@@ -81,11 +81,13 @@ class KonumServisi : Service(), LocationListener {
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
         if (!Ayar.kimlikVar || !konumIzniVar(this) || Ayar.mod == -1) { stopSelf(); return START_NOT_STICKY }
         uygula()
+        ana.removeCallbacks(yoklama); ana.postDelayed(yoklama, 5000)
         // Sistem kapatırsa yalnız "Her zaman" izni varken kendiliğinden yeniden başlasın.
         return if (arkaPlanIzniVar(this)) START_STICKY else START_NOT_STICKY
     }
 
     override fun onDestroy() {
+        ana.removeCallbacks(yoklama)
         durdur(); Dusme.guncelle(this)
         ornek = null
         super.onDestroy()
@@ -145,6 +147,31 @@ class KonumServisi : Service(), LocationListener {
     @Deprecated("") override fun onStatusChanged(p: String?, s: Int, e: android.os.Bundle?) {}
     override fun onProviderEnabled(p: String) {}
     override fun onProviderDisabled(p: String) {}
+
+    // Bildirim yoklaması: sohbet, buluşma ve acil uyarıları telefon dururken de ~30 sn içinde gelsin.
+    // (Android'de Google hizmetine bağlı anlık bildirim yok; ön plan servisi zaten açık, istek çok küçük.)
+    private val yoklama = object : Runnable {
+        override fun run() {
+            ana.postDelayed(this, 30_000)
+            if (gonderiliyor || System.currentTimeMillis() - sonGonderim < 25_000) return
+            val sunucu = Ayar.sunucu ?: return
+            val yetki = kimlikBasligi() ?: return
+            ag.execute {
+                var cevap: String? = null
+                try {
+                    val b = URL("$sunucu/ot").openConnection() as HttpURLConnection
+                    b.requestMethod = "POST"; b.connectTimeout = 10000; b.readTimeout = 15000; b.doOutput = true
+                    b.setRequestProperty("Content-Type", "application/json")
+                    b.setRequestProperty("X-Kayak-Uygulama", "1")
+                    b.setRequestProperty("Authorization", yetki)
+                    b.outputStream.use { it.write("{\"_type\":\"kuyruk\"}".toByteArray()) }
+                    if (b.responseCode in 200..299) cevap = b.inputStream.bufferedReader().use { it.readText() }
+                    b.disconnect()
+                } catch (_: Exception) { }
+                cevap?.let { c -> ana.post { isle(c) } }
+            }
+        }
+    }
 
     private fun nokta(l: Location): JSONObject = JSONObject().apply {
         put("lat", l.latitude); put("lon", l.longitude)

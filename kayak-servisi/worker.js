@@ -309,10 +309,20 @@ export class KayakDeposu {
       if (o && o.kimden === ben.id) { this.olaylar = this.olaylar.filter((x) => x.id !== id); await this.state.storage.put('olaylar', this.olaylar); }
       return this.json(200, { ok: true });
     }
+    if (yol === '/apns' && m === 'POST') {
+      const g = await this.govde(istek), jeton = String(g.jeton || '').toLowerCase();
+      if (!/^[0-9a-f]{32,200}$/.test(jeton)) throw new Hata(400, 'Geçersiz jeton');
+      // Aynı jeton başka kişide kayıtlıysa oradan kaldır (telefon el değiştirdi / gruptan çıkıp girdi).
+      for (const k of this.kisiler.values()) if (k.id !== ben.id && (k.apns || []).includes(jeton)) { k.apns = k.apns.filter((x) => x !== jeton); await this.kaydet(k); }
+      ben.apns = [jeton, ...(ben.apns || []).filter((x) => x !== jeton)].slice(0, 3); await this.kaydet(ben);
+      return this.json(200, { ok: true, apns: !!this.env.APNS_ANAHTAR });
+    }
     if (yol === '/bildirim-test' && m === 'POST') {
-      if (!(ben.push || []).length) throw new Hata(400, 'Bu telefonda bildirim kaydı yok. Önce Bildirimler\'e dokun.');
-      await this.gonder([...ben.push], { baslik: '🔔 Snowbud', metin: 'Test bildirimi: bildirimler çalışıyor ✓', etiket: 'test', url: '/snowboard/' });
-      return this.json(200, { ok: true, cihaz: ben.push.length });
+      const ileti = { baslik: '🔔 Snowbud', metin: 'Test bildirimi: bildirimler çalışıyor ✓', etiket: 'test', url: '/snowboard/' };
+      const apns = await this.apnsGonder(ben, ileti);
+      if (!(ben.push || []).length && !apns) throw new Hata(400, 'Bu telefonda bildirim kaydı yok. Önce Bildirimler\'e dokun.');
+      if ((ben.push || []).length) await this.gonder([...ben.push], ileti);
+      return this.json(200, { ok: true, cihaz: (ben.push || []).length + (apns ? 1 : 0) });
     }
     if (yol === '/push' && m === 'POST') {
       const { sub } = await this.govde(istek);
@@ -545,6 +555,7 @@ export class KayakDeposu {
   async uygulamaKuyrugu(haric, ileti) {
     for (const k of this.kisiler.values()) {
       if (k.durum !== 'onayli' || k.id === haric || !k.uygulama) continue;
+      if (await this.apnsGonder(k, ileti)) continue;
       const liste = (k.bekleyenBildirim || []).filter((b) => !(ileti.etiket === 'sohbet' && b.etiket === 'sohbet'));
       k.bekleyenBildirim = [...liste, { ...ileti, zaman: Date.now() }].slice(-5);
       await this.kaydet(k);
@@ -791,10 +802,45 @@ export class KayakDeposu {
     await this.state.storage.put('vapid', this.vapid);
     return this.vapid;
   }
+  // ---------- APNs (iPhone uygulaması, anlık) ----------
+  // Gizliler (Cloudflare → Workers → aksi → Settings → Variables and Secrets): APNS_ANAHTAR (.p8 içeriği), APNS_ANAHTAR_ID, APNS_TAKIM.
+  async apnsJwt() {
+    const e = this.env;
+    if (!e.APNS_ANAHTAR || !e.APNS_ANAHTAR_ID || !e.APNS_TAKIM) return null;
+    if (this._apnsJwt && Date.now() - this._apnsJwt.t < 40 * 60000) return this._apnsJwt.j;
+    const pem = String(e.APNS_ANAHTAR).replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
+    const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
+    const anahtar = await crypto.subtle.importKey('pkcs8', der, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+    const enc = (o) => b64url(new TextEncoder().encode(JSON.stringify(o)));
+    const govde = enc({ alg: 'ES256', kid: e.APNS_ANAHTAR_ID }) + '.' + enc({ iss: e.APNS_TAKIM, iat: Math.floor(Date.now() / 1000) });
+    const imza = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, anahtar, new TextEncoder().encode(govde));
+    this._apnsJwt = { t: Date.now(), j: govde + '.' + b64url(imza) };
+    return this._apnsJwt.j;
+  }
+  // Kişinin iPhone uygulamasına anlık bildirim; en az bir cihaza gittiyse true.
+  async apnsGonder(k, ileti) {
+    const jetonlar = (k.apns || []).slice(0, 1); // en yeni cihaz (istek başına alt istek sınırı)
+    if (!jetonlar.length) return false;
+    let jwt; try { jwt = await this.apnsJwt(); } catch (e) { console.error('apns anahtar', e); return false; }
+    if (!jwt) return false;
+    const konu = this.env.APNS_KONU || 'systems.aksi.kayak';
+    const yuk = JSON.stringify({ aps: { alert: { title: ileti.baslik, body: ileti.metin }, sound: 'default', 'thread-id': ileti.etiket || 'snowbud', ...(ileti.acil ? { 'interruption-level': 'time-sensitive' } : {}) }, etiket: ileti.etiket || '' });
+    let gitti = false; const olu = [];
+    for (const j of jetonlar) {
+      try {
+        const c = await fetch('https://api.push.apple.com/3/device/' + j, { method: 'POST', body: yuk, headers: { authorization: 'bearer ' + jwt, 'apns-topic': konu, 'apns-push-type': 'alert', 'apns-priority': '10', 'apns-expiration': String(Math.floor(Date.now() / 1000) + 3600), ...(ileti.etiket === 'sohbet' ? { 'apns-collapse-id': 'sohbet' } : {}) } });
+        if (c.ok) gitti = true;
+        else { const t = await c.text(); if (c.status === 410 || /BadDeviceToken|Unregistered|DeviceTokenNotForTopic/.test(t)) olu.push(j); else console.error('apns', c.status, t); }
+      } catch (e) { console.error('apns', e); }
+    }
+    if (olu.length) { k.apns = (k.apns || []).filter((x) => !olu.includes(x)); await this.kaydet(k); }
+    return gitti;
+  }
+
   async yoneticiyeBildir(ileti) { if (this.yPush.length) await this.gonder(this.yPush, ileti); }
   async gonder(uclar, ileti) {
     if (!uclar.length) return;
-    uclar = uclar.slice(0, 45); // Workers ücretsiz planda istek başına 50 alt istek sınırı
+    uclar = uclar.slice(0, 28); // Workers ücretsiz planda istek başına 50 alt istek sınırı (kalanı APNs için)
     const v = await this.vapidAl();
     const anahtar = await crypto.subtle.importKey('jwk', v.ozel, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
     const imzalar = {};

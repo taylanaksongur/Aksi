@@ -32,8 +32,20 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         Bildirim.shared.kategoriler()
         Konum.shared.baslat()
         Dusme.shared.guncelle()
+        // Anlık bildirim (APNs): izin önceden verildiyse cihaz jetonunu yenile.
+        UNUserNotificationCenter.current().getNotificationSettings { s in
+            if s.authorizationStatus == .authorized { DispatchQueue.main.async { application.registerForRemoteNotifications() } }
+        }
         return true
     }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        let jeton = deviceToken.map { String(format: "%02x", $0) }.joined()
+        UserDefaults.standard.set(jeton, forKey: "apns")
+        Konum.shared.apnsGonder()
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {}
 }
 
 // MARK: - Web sayfası
@@ -236,6 +248,7 @@ final class Konum: NSObject, CLLocationManagerDelegate {
         d.set(id, forKey: "id"); d.set(anahtar, forKey: "anahtar"); d.set(sunucu, forKey: "sunucu")
         if yeni { mod = 2; d.set(2, forKey: "mod"); Bildirim.shared.izinIste() }
         baslat()
+        apnsGonder()
         if yeni { sonGonderim = .distantPast }
     }
 
@@ -248,6 +261,17 @@ final class Konum: NSObject, CLLocationManagerDelegate {
             mod = 2; d.set(2, forKey: "mod"); sonGonderim = .distantPast; uygula()
         }
         Kopru.shared.durumGonder()
+    }
+
+    // Anlık bildirim jetonu sunucuya (sohbet, buluşma, acil uygulama kapalıyken de anında gelsin).
+    func apnsGonder() {
+        guard let jeton = d.string(forKey: "apns"), let k = kimlik, let url = URL(string: k.sunucu + "/apns") else { return }
+        var r = URLRequest(url: url, timeoutInterval: 20)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.setValue("\(k.id):\(k.anahtar)", forHTTPHeaderField: "X-Kayak")
+        r.httpBody = try? JSONSerialization.data(withJSONObject: ["jeton": jeton])
+        URLSession.shared.dataTask(with: r).resume()
     }
 
     func cikis() {
@@ -381,7 +405,8 @@ final class Bildirim: NSObject, UNUserNotificationCenterDelegate {
     static let shared = Bildirim()
 
     func izinIste() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { izin, _ in
+            if izin { DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications() } }
             Kopru.shared.durumGonder()
         }
     }
