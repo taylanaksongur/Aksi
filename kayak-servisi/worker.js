@@ -275,7 +275,9 @@ export class KayakDeposu {
     if (yol === '/gun' && m === 'GET') {
       const kim = this.kisiler.get(url.searchParams.get('id') || ben.id), gun = url.searchParams.get('gun') || trGun(simdi);
       if (!kim || kim.durum !== 'onayli' || (kim.gizli && kim.id !== ben.id)) throw new Hata(404, 'Kişi bulunamadı');
-      const g = await this.gunIzi(kim.id), n = g.veri[gun] || [];
+      const g = await this.gunIzi(kim.id);
+      // bas (unix sn): kayıt oturumu — yalnız o andan sonraki noktalar özetlenir.
+      const bas = Number(url.searchParams.get('bas')) || 0, n = (g.veri[gun] || []).filter((p) => !bas || p[0] >= bas);
       return this.json(200, { id: kim.id, ad: kim.ad, renk: kim.renk, gun, gunler: Object.keys(g.veri).sort(), noktalar: n, ozet: gunOzet(n) });
     }
     if (yol === '/ozetler' && m === 'GET') {
