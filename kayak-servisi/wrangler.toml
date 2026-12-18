@@ -14,3 +14,9 @@ class_name = "KayakDeposu"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["KayakDeposu"]
+
+# iPhone anlık bildirim (APNs). Anahtar kimliği ve takım kimliği gizli değil; .p8 anahtarının kendisi
+# Cloudflare panelinde "APNS_ANAHTAR" gizli değişkeni olarak durur (depoya yazılmaz).
+[vars]
+APNS_ANAHTAR_ID = "DRN7C5D3RQ"
+APNS_TAKIM = "H6WR3USZ2Y"
