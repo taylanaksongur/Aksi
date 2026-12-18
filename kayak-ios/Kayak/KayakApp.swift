@@ -143,7 +143,7 @@ final class Kopru: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUID
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let u = navigationAction.request.url else { return decisionHandler(.allow) }
         if u.scheme == "about" || u.scheme == "blob" || u.scheme == "data" { return decisionHandler(.allow) }
-        if u.host == "aksi.systems" || u.host?.hasSuffix(".workers.dev") == true {
+        if u.host == "aksi.systems" || u.host == "aksi.aksisystems.workers.dev" {
             return decisionHandler(.allow)
         }
         if navigationAction.navigationType == .linkActivated || navigationAction.targetFrame == nil || !(u.scheme ?? "").hasPrefix("http") {

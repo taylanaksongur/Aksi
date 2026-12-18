@@ -55,14 +55,14 @@ class AnaEkran : Activity() {
             cacheMode = WebSettings.LOAD_DEFAULT
             userAgentString = "$userAgentString SnowbudAndroid/${BuildConfigBilgi.surum(this@AnaEkran)}"
         }
-        WebView.setWebContentsDebuggingEnabled(true)
+        WebView.setWebContentsDebuggingEnabled((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0)
         web.addJavascriptInterface(Kopru.Arayuz(), "KayakAndroid")
         Kopru.bagla(web, this)
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 val u = r.url
                 if (u.scheme == "about" || u.scheme == "blob" || u.scheme == "data") return false
-                if (u.host == "aksi.systems" || u.host?.endsWith(".workers.dev") == true) return false
+                if (u.host == "aksi.systems" || u.host == "aksi.aksisystems.workers.dev") return false
                 try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (_: Exception) { }
                 return true
             }
@@ -71,7 +71,7 @@ class AnaEkran : Activity() {
         }
         web.webChromeClient = object : WebChromeClient() {
             override fun onGeolocationPermissionsShowPrompt(origin: String, cb: GeolocationPermissions.Callback) {
-                cb.invoke(origin, origin.contains("aksi.systems"), false)
+                cb.invoke(origin, Uri.parse(origin).host == "aksi.systems", false)
             }
             // Bas-konuş: mikrofon izni uygulamadan alınır, sayfa için ayrıca sorulmaz.
             override fun onPermissionRequest(r: PermissionRequest) {

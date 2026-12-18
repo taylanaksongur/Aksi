@@ -50,12 +50,19 @@ object Kopru {
         }
     }
 
+    private fun guvenliSunucu(s: String) = try {
+        val u = java.net.URL(s); u.protocol == "https" && (u.host == "aksi.systems" || u.host == "aksi.aksisystems.workers.dev")
+    } catch (_: Exception) { false }
+
     private fun isle(g: JSONObject) {
         val e = ekran?.get() ?: return
+        // Yalnız Snowbud sayfası köprüyü kullanabilir.
+        val adres = web?.get()?.url ?: return
+        if (android.net.Uri.parse(adres).host != "aksi.systems") return
         when (g.optString("tur")) {
             "kimlik" -> {
                 val id = g.optString("id"); val a = g.optString("anahtar"); val s = g.optString("sunucu")
-                if (id.isNotEmpty() && a.isNotEmpty() && s.isNotEmpty()) {
+                if (id.isNotEmpty() && a.isNotEmpty() && guvenliSunucu(s)) {
                     val yeni = Ayar.kaydet(id, a, s)
                     if (yeni) e.bildirimIzniIste()
                     e.konumIzniIste()

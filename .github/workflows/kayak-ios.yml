@@ -28,7 +28,7 @@ jobs:
           fetch-depth: 30
       - name: Xcode 26 seç
         run: |
-          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)   # beta Xcode ile derleme App Store'a kabul edilmez
           if [ -n "$XC" ]; then sudo xcode-select -s "$XC"; fi
           xcodebuild -version
       - name: XcodeGen
@@ -121,9 +121,10 @@ jobs:
             cp "$RUNNER_TEMP/Kayak.ipa" "$RUNNER_TEMP/manifest.plist" "$RUNNER_TEMP/surum.json" kayak-yukle/
             git add kayak-yukle/Kayak.ipa kayak-yukle/manifest.plist kayak-yukle/surum.json
             git commit -qm "Kayak iOS: imzalı sürüm $SURUM" || exit 0
-            git push -q origin HEAD:main && break
+            if git push -q origin HEAD:main; then exit 0; fi
             sleep 5
           done
+          echo "::error::main'e gönderilemedi"; exit 1
       - name: TestFlight'a yükle (iç test)
         if: env.P12 != '' && (env.PROFIL_TF != '' || env.PROFIL != '') && env.ASC_KEY_ID != ''
         working-directory: kayak-ios
@@ -208,9 +209,10 @@ jobs:
             cp "$RUNNER_TEMP/Snowbud.apk" "$RUNNER_TEMP/android.json" kayak-yukle/
             git add -f kayak-yukle/Snowbud.apk kayak-yukle/android.json
             git commit -qm "Snowbud Android: sürüm 1.0.$GITHUB_RUN_NUMBER" || exit 0
-            git push -q origin HEAD:main && break
+            if git push -q origin HEAD:main; then exit 0; fi
             sleep 5
           done
+          echo "::error::main'e gönderilemedi"; exit 1
       - name: Anahtar yoksa
         if: env.ANAHTAR == '' || env.SNOWBUD_SIFRE == ''
         run: echo "::notice::Android imza anahtarı gizlileri yok (SNOWBUD_ANDROID_ANAHTAR, SNOWBUD_ANDROID_SIFRE); yalnız imzasız APK eser olarak üretildi."

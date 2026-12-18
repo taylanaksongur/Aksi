@@ -70,15 +70,19 @@ class KonumServisi : Service(), LocationListener {
         super.onCreate()
         Ayar.baslat(this); Bildirim.kanallar(this)
         lm = getSystemService(LOCATION_SERVICE) as LocationManager
-        ServiceCompat.startForeground(this, Bildirim.SERVIS_NO, Bildirim.servis(this, metin()),
-            if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
+        // İzin geri alındıysa (ya da arka planda yeniden başlatılırken izin yetmezse) Android 14 hata atar: çökmeden kapan.
+        try {
+            ServiceCompat.startForeground(this, Bildirim.SERVIS_NO, Bildirim.servis(this, metin()),
+                if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
+        } catch (_: Exception) { stopSelf(); return }
         ornek = this
     }
 
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
         if (!Ayar.kimlikVar || !konumIzniVar(this) || Ayar.mod == -1) { stopSelf(); return START_NOT_STICKY }
         uygula()
-        return START_STICKY
+        // Sistem kapatırsa yalnız "Her zaman" izni varken kendiliğinden yeniden başlasın.
+        return if (arkaPlanIzniVar(this)) START_STICKY else START_NOT_STICKY
     }
 
     override fun onDestroy() {
