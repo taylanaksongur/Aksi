@@ -36,11 +36,31 @@ function corsBasliklari(istek) {
   return h;
 }
 
+// Davet kodu: 6 karakter, karışmayan harf/rakam (I, O, 0, 1 yok).
+const KOD_HARF = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const nesne = (env, ad) => env.KAYAK.get(env.KAYAK.idFromName(ad));
+const icIstek = (yol, govde) => new Request('https://ic' + yol, { method: govde ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json' }, body: govde ? JSON.stringify(govde) : undefined });
+
 export default {
   async fetch(istek, env) {
     if (istek.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsBasliklari(istek) });
-    const nesne = env.KAYAK.get(env.KAYAK.idFromName('kayak'));
-    const c = await nesne.fetch(istek);
+    const url = new URL(istek.url);
+    let c;
+    if (url.pathname.startsWith('/ic/')) c = new Response('{}', { status: 404 });
+    else if (url.pathname === '/grup-kur' && istek.method === 'POST') {
+      // Yeni grup: dizin benzersiz kod verir, grup nesnesi kurucuyla birlikte açılır.
+      let g = {}; try { g = await istek.json(); } catch { }
+      const r = await nesne(env, 'dizin').fetch(icIstek('/ic/kod-al', { grupAd: g.grupAd }));
+      if (!r.ok) c = r;
+      else { const { kod } = await r.json(); c = await nesne(env, 'grup:' + kod).fetch(icIstek('/ic/kur', { kod, grupAd: g.grupAd, ad: g.ad })); }
+    } else {
+      const m = /^\/g\/([A-Z0-9]{6})(\/.*)?$/.exec(url.pathname);
+      const h = new Headers(istek.headers); h.delete('X-Grup');
+      const u2 = new URL(url);
+      let hedef = 'kayak';
+      if (m) { hedef = 'grup:' + m[1]; u2.pathname = m[2] || '/'; h.set('X-Grup', m[1]); }
+      c = await nesne(env, hedef).fetch(new Request(u2, { method: istek.method, headers: h, body: istek.body, redirect: 'manual' }));
+    }
     const h = new Headers(c.headers);
     for (const [a, d] of Object.entries(corsBasliklari(istek))) h.set(a, d);
     return new Response(c.body, { status: c.status, headers: h });
@@ -52,7 +72,7 @@ export class KayakDeposu {
     this.state = state; this.env = env;
     this.kisiler = new Map(); this.olaylar = []; this.ayar = { ...VARSAYILAN_AYAR };
     this.yPush = []; this.kuyruk = {}; this.onayliAdlar = []; this.mesajlar = []; this.silinen = []; this.udidler = []; this.sayac = { gun: '', n: 0 }; this.vapid = null;
-    this.yoneticiOnbellek = new Map();
+    this.yoneticiOnbellek = new Map(); this.grup = null; this.gruplar = []; this.grupGun = { gun: '', n: 0 };
     state.blockConcurrencyWhile(async () => {
       const hepsi = await state.storage.list();
       for (const [a, d] of hepsi) {
@@ -67,6 +87,9 @@ export class KayakDeposu {
         else if (a === 'mesajlar') this.mesajlar = d;
         else if (a === 'silinen') this.silinen = d;
         else if (a === 'udidler') this.udidler = d;
+        else if (a === 'grup') this.grup = d;
+        else if (a === 'gruplar') this.gruplar = d;
+        else if (a === 'grup-gun') this.grupGun = d;
       }
       // Eski kayıtlar: onaylı kişilerin adları da hatırlanır.
       for (const k of this.kisiler.values()) if (k.durum === 'onayli' && !this.onayliAdlar.includes(adAnahtar(k.ad))) this.onayliAdlar.push(adAnahtar(k.ad));
@@ -99,7 +122,11 @@ export class KayakDeposu {
   async yonlendir(istek, url, simdi) {
     const yol = url.pathname.replace(/\/+$/, '') || '/';
     const m = istek.method;
+    if (yol.startsWith('/ic/')) return this.ic(istek, yol, simdi);
+    // Davet koduyla gelinen ama kurulmamış grup
+    if (istek.headers.get('X-Grup') && !this.grup) throw new Hata(404, 'Grup bulunamadı. Kodu kontrol et.');
     if (yol === '/' && m === 'GET') return this.json(200, { servis: 'aksi-kayak', kisi: this.kisiler.size });
+    if (yol === '/bilgi' && m === 'GET') return this.json(200, this.grupBilgi());
     if (yol === '/ot' && m === 'POST') return this.owntracks(istek, simdi);
     if (yol === '/katil' && m === 'POST') return this.katil(await this.govde(istek), simdi);
     if (yol === '/vapid' && m === 'GET') return this.json(200, { anahtar: (await this.vapidAl()).pub });
@@ -108,6 +135,7 @@ export class KayakDeposu {
       const k = this.kuyruk[await sha256(String(e || ''))];
       return this.json(200, k || { baslik: 'Aksi Kayak', metin: 'Yeni bildirim' });
     }
+    if (this.grup && (yol === '/udid' || yol === '/udid/al' || yol === '/y/udid')) throw new Hata(404, 'Bulunamadı');
     if (yol === '/udid' && m === 'GET') return this.udidProfili(url);
     if (yol === '/udid/al' && m === 'POST') return this.udidAl(istek, url, simdi);
     if (yol.startsWith('/y/')) return this.yonetim(istek, yol, m, simdi);
@@ -116,7 +144,7 @@ export class KayakDeposu {
     const ben = await this.kimlik(istek.headers.get('X-Kayak'));
     if (!ben) throw new Hata(401, 'Kayıt bulunamadı');
     if (yol === '/ben' && m === 'GET') {
-      return this.json(200, { durum: ben.durum, ad: ben.ad, renk: ben.renk, tid: ben.tid, gizli: !!ben.gizli, bitti: !!this.ayar.bitti, otAyar: this.otAyar(simdi, ben) });
+      return this.json(200, { durum: ben.durum, ad: ben.ad, renk: ben.renk, tid: ben.tid, gizli: !!ben.gizli, yonetici: !!ben.yonetici, grup: this.grupBilgi(), bitti: !!this.ayar.bitti, otAyar: this.otAyar(simdi, ben) });
     }
     if (ben.durum !== 'onayli') throw new Hata(403, 'Onay bekleniyor');
     if (yol === '/harita' && m === 'GET') return this.json(200, this.harita(ben, simdi, Number(url.searchParams.get('ms')) || 0));
@@ -177,6 +205,16 @@ export class KayakDeposu {
     if (this.ayar.bitti) throw new Hata(403, 'Takip şu an kapalı');
     let ad = String(g.ad || '').replace(/\s+/g, ' ').trim().slice(0, 24);
     if (ad.length < 2) throw new Hata(400, 'Adını yaz');
+    if (this.grup && !this.grup.onayGerekli) {
+      // Açık grup: davet kodunu bilen doğrudan girer. Aynı ad varsa sonuna sayı eklenir (kimse başkasının yerine geçemez).
+      if (this.kisiler.size >= EN_FAZLA_KISI) throw new Hata(429, 'Grup dolu');
+      const adlar = new Set([...this.kisiler.values()].map((k) => adAnahtar(k.ad)));
+      let aday = ad, i = 2;
+      while (adlar.has(adAnahtar(aday))) aday = ad + ' ' + i++;
+      const anahtar = b64url(rastgele(18));
+      const k = await this.yeniKisi(aday, anahtar, 'onayli', simdi);
+      return this.json(201, { id: k.id, anahtar, ad: k.ad, durum: 'onayli' });
+    }
     // Daha önce onaylanmış isim: onay beklemeden girer. Aynı adla kayıt varsa o kayıt bu cihaza geçer
     // (yeni anahtar; eski cihazdaki OwnTracks bir sonraki gönderimde sessize alınır).
     if (this.onayliAdlar.includes(adAnahtar(ad))) {
@@ -272,11 +310,11 @@ export class KayakDeposu {
     const kisiler = [];
     for (const k of this.kisiler.values()) {
       if (k.durum !== 'onayli' || (k.gizli && k.id !== ben.id)) continue;
-      kisiler.push({ id: k.id, ad: k.ad, renk: k.renk, tid: k.tid, gizli: !!k.gizli, son: k.son, iz: (k.iz || []).filter((p) => simdi - p[2] < IZ_SURE) });
+      kisiler.push({ id: k.id, ad: k.ad, renk: k.renk, tid: k.tid, yonetici: !!k.yonetici, gizli: !!k.gizli, son: k.son, iz: (k.iz || []).filter((p) => simdi - p[2] < IZ_SURE) });
     }
     this.olaylar = this.olaylar.filter((o) => simdi - o.zaman < 3 * 3600000);
     this.mesajlar = this.mesajlar.filter((x) => simdi - x.zaman < 24 * 3600000);
-    return { simdi, ben: ben.id, kisiler, olaylar: this.olaylar, bitti: !!this.ayar.bitti, mesajlar: this.mesajlar.filter((x) => x.zaman > ms), silinen: this.silinen.map((x) => x.id) };
+    return { simdi, ben: ben.id, grup: this.grupBilgi(), kisiler, olaylar: this.olaylar, bitti: !!this.ayar.bitti, mesajlar: this.mesajlar.filter((x) => x.zaman > ms), silinen: this.silinen.map((x) => x.id) };
   }
 
   async olayEkle(ben, g, simdi) {
@@ -405,8 +443,49 @@ export class KayakDeposu {
     return Response.redirect(sonuc + '?tamam=1&ad=' + encodeURIComponent(ad) + '&model=' + encodeURIComponent(kayit.model), 301);
   }
 
+  grupBilgi() {
+    return this.grup ? { kod: this.grup.kod, ad: this.grup.ad, onayGerekli: !!this.grup.onayGerekli } : { kod: null, ad: 'Sarıkamış', onayGerekli: true };
+  }
+
+  // ---------- iç uçlar (yalnız worker'dan; dışarıdan /ic/ yolları engelli) ----------
+  async ic(istek, yol, simdi) {
+    if (yol === '/ic/vapid') return this.json(200, await this.vapidAl());
+    const g = await this.govde(istek);
+    if (yol === '/ic/kod-al') { // 'dizin' nesnesi
+      const gun = trGun(simdi);
+      if (this.grupGun.gun !== gun) this.grupGun = { gun, n: 0 };
+      if (++this.grupGun.n > 50) throw new Hata(429, 'Bugün çok grup kuruldu, yarın dene');
+      await this.state.storage.put('grup-gun', this.grupGun);
+      const ga = String(g.grupAd || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+      if (ga.length < 2) throw new Hata(400, 'Grup adını yaz');
+      const varolan = new Set(this.gruplar.map((x) => x.kod));
+      let kod;
+      do { kod = [...rastgele(6)].map((b) => KOD_HARF[b % KOD_HARF.length]).join(''); } while (varolan.has(kod));
+      this.gruplar = [...this.gruplar, { kod, ad: ga, kurulum: simdi }].slice(-2000);
+      await this.state.storage.put('gruplar', this.gruplar);
+      return this.json(200, { kod });
+    }
+    if (yol === '/ic/kur') { // yeni grubun kendi nesnesi
+      if (this.grup) throw new Hata(409, 'Grup zaten var');
+      const ga = String(g.grupAd || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+      const ad = String(g.ad || '').replace(/\s+/g, ' ').trim().slice(0, 24);
+      if (ga.length < 2 || ad.length < 2) throw new Hata(400, 'Grup adını ve adını yaz');
+      this.grup = { kod: g.kod, ad: ga, onayGerekli: false, kurulum: simdi };
+      await this.state.storage.put('grup', this.grup);
+      this.ayar = { ...VARSAYILAN_AYAR }; await this.state.storage.put('ayar', this.ayar);
+      const anahtar = b64url(rastgele(18));
+      const k = await this.yeniKisi(ad, anahtar, 'onayli', simdi);
+      k.yonetici = true; await this.kaydet(k);
+      return this.json(201, { kod: g.kod, grup: this.grupBilgi(), id: k.id, anahtar, ad: k.ad, durum: 'onayli', yonetici: true });
+    }
+    throw new Hata(404, 'Bulunamadı');
+  }
+
   // ---------- yönetim ----------
   async yonetici(istek) {
+    const kisi = await this.kimlik(istek.headers.get('X-Kayak'));
+    if (kisi && kisi.yonetici && kisi.durum === 'onayli') return true;
+    if (this.grup) return false; // gruplarda Aksi girişi geçmez
     const t = (istek.headers.get('Authorization') || '').replace(/^Bearer\s+/, '');
     if (!t || /^[0-9a-f]{8}\./.test(t)) return false; // yalnız ana ev belirteci
     const h = await sha256(t), o = this.yoneticiOnbellek.get(h);
@@ -422,10 +501,10 @@ export class KayakDeposu {
   }
 
   async yonetim(istek, yol, m, simdi) {
-    if (!(await this.yonetici(istek))) throw new Hata(401, 'Yönetici girişi gerekli (Aksi)');
+    if (!(await this.yonetici(istek))) throw new Hata(401, this.grup ? 'Bu işlem yalnız grup yöneticisine açık' : 'Yönetici girişi gerekli (Aksi)');
     if (yol === '/y/liste' && m === 'GET') {
-      const kisiler = [...this.kisiler.values()].map((k) => ({ id: k.id, ad: k.ad, durum: k.durum, uygulama: !!k.uygulama, renk: k.renk, tid: k.tid, kayit: k.kayit, gizli: !!k.gizli, son: k.son, bildirim: (k.push || []).length > 0 }));
-      return this.json(200, { kisiler, onayliAdlar: this.onayliAdlar.length, ayar: this.ayar, istekBugun: this.sayac.n, sigorta: KOTA_SIGORTA, mod: this.istenenMod(simdi) });
+      const kisiler = [...this.kisiler.values()].map((k) => ({ id: k.id, ad: k.ad, durum: k.durum, yonetici: !!k.yonetici, uygulama: !!k.uygulama, renk: k.renk, tid: k.tid, kayit: k.kayit, gizli: !!k.gizli, son: k.son, bildirim: (k.push || []).length > 0 }));
+      return this.json(200, { grup: this.grupBilgi(), kisiler, onayliAdlar: this.onayliAdlar.length, ayar: this.ayar, istekBugun: this.sayac.n, sigorta: KOTA_SIGORTA, mod: this.istenenMod(simdi) });
     }
     if (yol === '/y/udid' && m === 'GET') return this.json(200, { udidler: this.udidler });
     if (m !== 'POST') throw new Hata(404, 'Bulunamadı');
@@ -445,6 +524,12 @@ export class KayakDeposu {
       this.olaylar = this.olaylar.filter((o) => o.kimden !== g.id); await this.state.storage.put('olaylar', this.olaylar);
       return this.json(200, { ok: true });
     }
+    if (yol === '/y/yonetici') {
+      const k = this.kisiler.get(g.id); if (!k || k.durum !== 'onayli') throw new Hata(404, 'Kişi yok');
+      if (!g.deger && [...this.kisiler.values()].filter((x) => x.yonetici).length <= 1 && k.yonetici) throw new Hata(400, 'Grupta en az bir yönetici kalmalı');
+      k.yonetici = !!g.deger; await this.kaydet(k);
+      return this.json(200, { ok: true });
+    }
     if (yol === '/y/mesaj-sil') { await this.mesajSil(String(g.id || ''), simdi); return this.json(200, { ok: true }); }
     if (yol === '/y/olay-kapat') {
       this.olaylar = this.olaylar.filter((x) => x.id !== g.id); await this.state.storage.put('olaylar', this.olaylar);
@@ -458,6 +543,11 @@ export class KayakDeposu {
       if (g.mesafe != null) { const v = sayi(g.mesafe, 10, 1000); if (v == null) throw new Hata(400, 'Mesafe 10–1000 m'); a.mesafe = Math.round(v); }
       if ('bitis' in g) a.bitis = g.bitis ? sayi(g.bitis, simdi - 86400000, simdi + 400 * 86400000) : null;
       if ('bitti' in g) a.bitti = !!g.bitti;
+      if (this.grup && (g.grupAd != null || g.onayGerekli != null)) {
+        if (g.grupAd != null) { const ga = String(g.grupAd).replace(/\s+/g, ' ').trim().slice(0, 30); if (ga.length < 2) throw new Hata(400, 'Grup adı'); this.grup.ad = ga; }
+        if (g.onayGerekli != null) this.grup.onayGerekli = !!g.onayGerekli;
+        await this.state.storage.put('grup', this.grup);
+      }
       if (a.bitis && a.bitis > simdi && g.bitti !== true) a.bitti = false;
       this.ayar = a; await this.state.storage.put('ayar', a);
       return this.json(200, { ayar: a, mod: this.istenenMod(simdi) });
@@ -484,6 +574,11 @@ export class KayakDeposu {
   // ---------- Web Push (içeriksiz, VAPID) ----------
   async vapidAl() {
     if (this.vapid) return this.vapid;
+    if (this.grup) {
+      const c = await this.env.KAYAK.get(this.env.KAYAK.idFromName('kayak')).fetch(icIstek('/ic/vapid'));
+      this.vapid = await c.json();
+      return this.vapid;
+    }
     const c = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
     this.vapid = { pub: b64url(await crypto.subtle.exportKey('raw', c.publicKey)), ozel: await crypto.subtle.exportKey('jwk', c.privateKey) };
     await this.state.storage.put('vapid', this.vapid);
