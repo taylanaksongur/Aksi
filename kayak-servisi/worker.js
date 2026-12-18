@@ -110,6 +110,7 @@ export default {
       c = await nesne(env, hedef).fetch(new Request(u2, { method: istek.method, headers: h, body: istek.body, redirect: 'manual' }));
     }
     const h = new Headers(c.headers);
+    if (c.status === 101) return c; // telsiz (WebSocket) olduğu gibi geçer
     for (const [a, d] of Object.entries(corsBasliklari(istek))) h.set(a, d);
     return new Response(c.body, { status: c.status, headers: h });
   },
@@ -164,6 +165,45 @@ export class KayakDeposu {
     }
   }
 
+  // ---------- telsiz: canlı bas-konuş (WebSocket, uyuyabilen). Ses kaydedilmez, yalnız bağlı olanlara iletilir. ----------
+  async telsizBaglan(istek, url) {
+    if (istek.headers.get('Upgrade') !== 'websocket') throw new Hata(426, 'WebSocket gerekli');
+    const koken = istek.headers.get('Origin') || '';
+    if (koken && !KOKENLER.test(koken)) throw new Hata(403, 'İzin yok');
+    const ben = await this.kimlik(url.searchParams.get('k') || '');
+    if (!ben || ben.durum !== 'onayli') throw new Hata(401, 'Giriş gerekli');
+    // Aynı kişinin eski bağlantısı kapanır.
+    for (const w of this.state.getWebSockets(ben.id)) { try { w.close(4000, 'yeni bağlantı'); } catch { } }
+    const [istemci, sunucu] = Object.values(new WebSocketPair());
+    this.state.acceptWebSocket(sunucu, [ben.id]);
+    sunucu.serializeAttachment({ id: ben.id, ad: ben.ad, renk: ben.renk, tid: ben.tid });
+    setTimeout(() => this.telsizKanal(), 50);
+    return new Response(null, { status: 101, webSocket: istemci });
+  }
+  telsizYay(veri, haric) {
+    for (const w of this.state.getWebSockets()) if (w !== haric) { try { w.send(veri); } catch { } }
+  }
+  telsizKanal() {
+    const kisiler = this.state.getWebSockets().map((w) => w.deserializeAttachment()).filter(Boolean).map((a) => ({ id: a.id, ad: a.ad, renk: a.renk, tid: a.tid }));
+    this.telsizYay(JSON.stringify({ tur: 'kanal', kisiler }));
+  }
+  async webSocketMessage(ws, msg) {
+    const a = ws.deserializeAttachment(); if (!a) return;
+    if (typeof msg === 'string') {
+      let g = null; try { g = JSON.parse(msg); } catch { return; }
+      if (g.tur === 'basladi' || g.tur === 'birakti') this.telsizYay(JSON.stringify({ tur: g.tur, kimden: a.id, ad: a.ad, renk: a.renk }), ws);
+      else if (g.tur === 'ses') { a.ses = { mime: String(g.mime || 'audio/mp4').slice(0, 40), sure: Math.min(+g.sure || 0, 20000) }; ws.serializeAttachment(a); }
+      else if (g.tur === 'ping') ws.send('{"tur":"pong"}');
+      return;
+    }
+    if (!a.ses || msg.byteLength > 400000) return;
+    const baslik = JSON.stringify({ tur: 'ses', kimden: a.id, ad: a.ad, renk: a.renk, mime: a.ses.mime, sure: a.ses.sure, zaman: Date.now() });
+    delete a.ses; ws.serializeAttachment(a);
+    for (const w of this.state.getWebSockets()) if (w !== ws) { try { w.send(baslik); w.send(msg); } catch { } }
+  }
+  async webSocketClose(ws) { try { ws.serializeAttachment(null); } catch { } this.telsizKanal(); }
+  async webSocketError(ws) { try { ws.serializeAttachment(null); } catch { } this.telsizKanal(); }
+
   json(durum, veri) { return new Response(JSON.stringify(veri), { status: durum, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } }); }
   async govde(istek) { try { return await istek.json(); } catch { throw new Hata(400, 'Geçersiz istek'); } }
 
@@ -176,6 +216,7 @@ export class KayakDeposu {
     if (yol === '/' && m === 'GET') return this.json(200, { servis: 'aksi-kayak', kisi: this.kisiler.size });
     if (yol === '/bilgi' && m === 'GET') return this.json(200, this.grupBilgi());
     if (yol === '/ot' && m === 'POST') return this.owntracks(istek, simdi);
+    if (yol === '/telsiz') return this.telsizBaglan(istek, url);
     if (yol === '/katil' && m === 'POST') return this.katil(await this.govde(istek), simdi);
     if (yol === '/vapid' && m === 'GET') return this.json(200, { anahtar: (await this.vapidAl()).pub });
     if (yol === '/bildirim' && m === 'POST') {
