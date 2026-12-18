@@ -233,7 +233,7 @@ export class KayakDeposu {
     const ben = await this.kimlik(istek.headers.get('X-Kayak'));
     if (!ben) throw new Hata(401, 'Kayıt bulunamadı');
     if (yol === '/ben' && m === 'GET') {
-      return this.json(200, { durum: ben.durum, ad: ben.ad, renk: ben.renk, tid: ben.tid, gizli: !!ben.gizli, yonetici: !!ben.yonetici, grup: this.grupBilgi(), bitti: !!this.ayar.bitti, otAyar: this.otAyar(simdi, ben) });
+      return this.json(200, { durum: ben.durum, ad: ben.ad, renk: ben.renk, tid: ben.tid, gizli: !!ben.gizli, takip: this.takipModu(ben), yonetici: !!ben.yonetici, grup: this.grupBilgi(), bitti: !!this.ayar.bitti, otAyar: this.otAyar(simdi, ben) });
     }
     if (ben.durum !== 'onayli') throw new Hata(403, 'Onay bekleniyor');
     if (yol === '/harita' && m === 'GET') return this.json(200, this.harita(ben, simdi, Number(url.searchParams.get('ms')) || 0));
@@ -277,6 +277,13 @@ export class KayakDeposu {
         liste.push({ id: k.id, ad: k.ad, renk: k.renk, ozet });
       }
       return this.json(200, { gun, liste });
+    }
+    if (yol === '/takip' && m === 'POST') {
+      const { mod } = await this.govde(istek);
+      if (!['kayit', 'guvenli', 'gizli'].includes(mod)) throw new Hata(400, 'Takip modu');
+      ben.gizli = mod === 'gizli'; if (mod !== 'gizli') ben.takip = mod;
+      await this.kaydet(ben);
+      return this.json(200, { takip: this.takipModu(ben), otAyar: this.otAyar(simdi, ben, !!ben.uygulama) });
     }
     if (yol === '/gizle' && m === 'POST') {
       ben.gizli = !!(await this.govde(istek)).gizli; await this.kaydet(ben);
@@ -365,8 +372,17 @@ export class KayakDeposu {
     const d = trDakika(simdi), a = saatDakika(this.ayar.acilis), b = saatDakika(this.ayar.kapanis);
     return a != null && b != null && d >= a && d < b ? 2 : 1;
   }
-  otAyar(simdi, k) {
-    return { monitoring: this.istenenMod(simdi, k), locatorInterval: this.ayar.aralik, locatorDisplacement: this.ayar.mesafe };
+  // Takip modu (kişi seçer): "kayit" kayarken sık nokta (uygulama telefonda toplar, 30 sn'de bir toplu yollar),
+  // "guvenli" seyrek nokta (yalnız nerede olduğunu bulmak için), "gizli" GPS kapalı.
+  takipModu(k) { return k && k.gizli ? 'gizli' : (k && k.takip === 'kayit' ? 'kayit' : 'guvenli'); }
+  otAyar(simdi, k, uygulama) {
+    const mod = this.istenenMod(simdi, k), t = this.takipModu(k);
+    if (t === 'kayit' && mod === 2 && this.sayac.n <= KOTA_SIGORTA) {
+      const a = uygulama ? { monitoring: 2, locatorInterval: 30, locatorDisplacement: 5 } : { monitoring: 2, locatorInterval: 15, locatorDisplacement: 15 };
+      return uygulama ? { ...a, kayakTakip: 'kayit' } : a;
+    }
+    const a = { monitoring: mod, locatorInterval: Math.max(this.ayar.aralik, 60), locatorDisplacement: Math.max(this.ayar.mesafe, 100) };
+    return uygulama ? { ...a, kayakTakip: t } : a;
   }
   async owntracks(istek, simdi) {
     const sessiz = [{ _type: 'cmd', action: 'setConfiguration', configuration: { _type: 'configuration', monitoring: -1 } }];
@@ -380,6 +396,15 @@ export class KayakDeposu {
     let g = null; try { g = await istek.json(); } catch { }
     const uygulama = istek.headers.get('X-Kayak-Uygulama') === '1';
     if (uygulama !== !!ben.uygulama) { ben.uygulama = uygulama; await this.kaydet(ben); }
+    // Uygulama "kayıt" modunda noktaları toplu gönderir: { _type: 'toplu', noktalar: [ {lat, lon, tst, acc, vel, alt}, ... ] }
+    if (g && g._type === 'toplu' && Array.isArray(g.noktalar)) {
+      for (const p of g.noktalar.slice(-3000)) {
+        if (!Number.isFinite(p.lat) || !Number.isFinite(p.lon)) continue;
+        const tst = Number.isFinite(p.tst) ? Math.min(p.tst * 1000, simdi) : simdi;
+        await this.konumYaz(ben, { lat: p.lat, lon: p.lon, acc: p.acc, batt: g.batt, vel: p.vel, alt: p.alt, tst, kaynak: 'ot' }, simdi, true);
+      }
+      await this.kaydet(ben); await this.gunYaz(ben.id, simdi);
+    }
     if (g && g._type === 'location' && Number.isFinite(g.lat) && Number.isFinite(g.lon)) {
       const tst = Number.isFinite(g.tst) ? Math.min(g.tst * 1000, simdi) : simdi;
       await this.konumYaz(ben, { lat: g.lat, lon: g.lon, acc: g.acc, batt: g.batt, vel: g.vel, alt: g.alt, tst, kaynak: 'ot' }, simdi);
@@ -390,7 +415,7 @@ export class KayakDeposu {
       for (const b of ben.bekleyenBildirim) if (simdi - b.zaman < 3600000) cevap.push({ _type: 'kayak-bildirim', baslik: b.baslik, metin: b.metin, etiket: b.etiket, acil: !!b.acil });
       ben.bekleyenBildirim = []; await this.kaydet(ben);
     }
-    const oa = this.otAyar(simdi, ben), imza = oa.monitoring + '/' + oa.locatorInterval + '/' + oa.locatorDisplacement;
+    const oa = this.otAyar(simdi, ben, uygulama), imza = oa.monitoring + '/' + oa.locatorInterval + '/' + oa.locatorDisplacement + '/' + (oa.kayakTakip || '');
     if (ben.otImza !== imza) {
       ben.otImza = imza; await this.kaydet(ben);
       cevap.push({ _type: 'cmd', action: 'setConfiguration', configuration: { _type: 'configuration', ...oa } });
@@ -398,7 +423,7 @@ export class KayakDeposu {
     return this.json(200, cevap);
   }
 
-  async konumYaz(ben, n, simdi) {
+  async konumYaz(ben, n, simdi, toplu) {
     const lat = sayi(n.lat, -90, 90), lon = sayi(n.lon, -180, 180);
     if (lat == null || lon == null) throw new Hata(400, 'Geçersiz konum');
     const yeni = { lat: +lat.toFixed(6), lon: +lon.toFixed(6), tst: n.tst, kaynak: n.kaynak };
@@ -410,8 +435,8 @@ export class KayakDeposu {
     // Gecikmeli gelen (kuyruktan) nokta yalnız ize eklenir, son konumu geri almaz.
     if (!ben.son || yeni.tst >= ben.son.tst) ben.son = yeni;
     ben.iz = [...(ben.iz || []), [yeni.lat, yeni.lon, yeni.tst]].filter((p) => simdi - p[2] < IZ_SURE).sort((a, b) => a[2] - b[2]).slice(-200);
-    await this.kaydet(ben);
-    if (yeni.acc == null || yeni.acc <= 60) await this.gunEkle(ben.id, [Math.round(yeni.tst / 1000), yeni.lat, yeni.lon, yeni.alt ?? null, yeni.vel ?? null], simdi);
+    if (!toplu) await this.kaydet(ben);
+    if (yeni.acc == null || yeni.acc <= 60) await this.gunEkle(ben.id, [Math.round(yeni.tst / 1000), yeni.lat, yeni.lon, yeni.alt ?? null, yeni.vel ?? null], simdi, toplu);
   }
 
   // ---------- gün izi (gün özeti için; telefonda değil, grubun nesnesinde; son 3 gün) ----------
@@ -420,14 +445,16 @@ export class KayakDeposu {
     if (!this.gunler.has(id)) this.gunler.set(id, { veri: (await this.state.storage.get('g:' + id)) || {}, yazilmamis: 0, yazim: Date.now() });
     return this.gunler.get(id);
   }
-  async gunEkle(id, p, simdi) {
+  async gunYaz(id, simdi) { const g = await this.gunIzi(id); await this.state.storage.put('g:' + id, g.veri); g.yazilmamis = 0; g.yazim = simdi; }
+  async gunEkle(id, p, simdi, toplu) {
     const g = await this.gunIzi(id), gun = trGun(p[0] * 1000);
     const liste = g.veri[gun] || (g.veri[gun] = []);
-    if (liste.length >= 5000) return;
+    if (liste.length >= 9000) return;
     if (liste.length && p[0] <= liste[liste.length - 1][0]) { if (liste.some((x) => x[0] === p[0])) return; liste.push(p); liste.sort((a, b) => a[0] - b[0]); }
     else liste.push(p);
     for (const k of Object.keys(g.veri)) if (k < trGun(simdi - 3 * 86400000)) delete g.veri[k];
     // Yazma kotasını korumak için 6 noktada ya da 4 dakikada bir kaydedilir.
+    if (toplu) { g.yazilmamis++; return; }
     if (++g.yazilmamis >= 6 || simdi - g.yazim > 240000) { await this.state.storage.put('g:' + id, g.veri); g.yazilmamis = 0; g.yazim = simdi; }
   }
 
@@ -435,7 +462,8 @@ export class KayakDeposu {
     const kisiler = [];
     for (const k of this.kisiler.values()) {
       if (k.durum !== 'onayli' || (k.gizli && k.id !== ben.id)) continue;
-      kisiler.push({ id: k.id, ad: k.ad, renk: k.renk, tid: k.tid, yonetici: !!k.yonetici, gizli: !!k.gizli, son: k.son, iz: (k.iz || []).filter((p) => simdi - p[2] < IZ_SURE) });
+      let t0 = 0; // kayıt modundaki sık noktalar haritaya 20 sn'de bir seyreltilir
+      kisiler.push({ id: k.id, ad: k.ad, renk: k.renk, tid: k.tid, yonetici: !!k.yonetici, gizli: !!k.gizli, takip: this.takipModu(k), son: k.son, iz: (k.iz || []).filter((p) => simdi - p[2] < IZ_SURE && (p[2] - t0 >= 20000 ? (t0 = p[2], true) : false)) });
     }
     this.olaylar = this.olaylar.filter((o) => simdi - o.zaman < 3 * 3600000);
     this.mesajlar = this.mesajlar.filter((x) => simdi - x.zaman < 24 * 3600000);

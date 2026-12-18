@@ -87,6 +87,8 @@ final class Kopru: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUID
             Konum.shared.cikis()
         case "gizli":
             Konum.shared.gizliAyarla((g["gizli"] as? Bool) ?? false)
+        case "takip":
+            if let t = g["mod"] as? String { Konum.shared.takipAyarla(t) }
         case "bildirimIzni":
             Bildirim.shared.izinIste()
         case "ayarlar":
@@ -124,6 +126,7 @@ final class Kopru: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUID
                     "konumIzni": izin,
                     "tamKonum": Konum.shared.m.accuracyAuthorization == .fullAccuracy,
                     "mod": Konum.shared.mod,
+                    "takip": Konum.shared.mod == -1 ? "gizli" : Konum.shared.takip,
                     "kimlik": Konum.shared.kimlik != nil,
                     "bildirim": s.authorizationStatus == .authorized,
                     "dusme": Dusme.shared.acik,
@@ -204,6 +207,8 @@ final class Konum: NSObject, CLLocationManagerDelegate {
     var mod = 2            // 2 hareket (sık), 1 seyrek (önemli değişiklik), -1 sessiz
     var aralik: Double = 30
     var mesafe: Double = 50
+    var takip = "guvenli"  // "kayit": sık nokta, telefonda toplanıp 30 sn'de bir toplu gider; "guvenli": seyrek, düşük doğruluk
+    private var toplu: [[String: Any]] = []
     private var sonGonderim = Date.distantPast
     private var gonderiliyor = false
     private var bekleyen: CLLocation?
@@ -218,6 +223,7 @@ final class Konum: NSObject, CLLocationManagerDelegate {
         if d.object(forKey: "mod") != nil { mod = d.integer(forKey: "mod") }
         if d.double(forKey: "aralik") > 0 { aralik = d.double(forKey: "aralik") }
         if d.double(forKey: "mesafe") > 0 { mesafe = d.double(forKey: "mesafe") }
+        if let t = d.string(forKey: "takip") { takip = t }
     }
 
     var kimlik: (id: String, anahtar: String, sunucu: String)? {
@@ -262,7 +268,9 @@ final class Konum: NSObject, CLLocationManagerDelegate {
         guard kimlik != nil, m.authorizationStatus == .authorizedAlways || m.authorizationStatus == .authorizedWhenInUse else { return }
         m.allowsBackgroundLocationUpdates = true
         m.showsBackgroundLocationIndicator = false
-        m.distanceFilter = mesafe
+        let kayit = takip == "kayit" && mod == 2
+        m.desiredAccuracy = kayit ? kCLLocationAccuracyBestForNavigation : kCLLocationAccuracyHundredMeters
+        m.distanceFilter = kayit ? 5 : mesafe
         switch mod {
         case -1:
             m.stopUpdatingLocation(); m.stopMonitoringSignificantLocationChanges()
@@ -283,6 +291,10 @@ final class Konum: NSObject, CLLocationManagerDelegate {
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let son = locations.last, son.horizontalAccuracy >= 0, son.horizontalAccuracy < 150 else { return }
         bekleyen = son; sonKonum = son
+        if takip == "kayit" && mod == 2 {
+            for l in locations where l.horizontalAccuracy >= 0 && l.horizontalAccuracy < 50 { toplu.append(nokta(l)) }
+            if toplu.count > 3000 { toplu.removeFirst(toplu.count - 3000) }
+        }
         if mod != 2 || Date().timeIntervalSince(sonGonderim) >= aralik { gonder() }
     }
 
@@ -299,23 +311,43 @@ final class Konum: NSObject, CLLocationManagerDelegate {
         r.setValue("1", forHTTPHeaderField: "X-Kayak-Uygulama")
         r.setValue("Basic " + Data("\(k.id):\(k.anahtar)".utf8).base64EncodedString(), forHTTPHeaderField: "Authorization")
         UIDevice.current.isBatteryMonitoringEnabled = true
+        var g: [String: Any]
+        if takip == "kayit" && mod == 2 && !toplu.isEmpty {
+            g = ["_type": "toplu", "noktalar": toplu]; toplu = []
+        } else {
+            g = nokta(loc); g["_type"] = "location"
+        }
+        let pil = UIDevice.current.batteryLevel
+        if pil >= 0 { g["batt"] = Int(pil * 100) }
+        r.httpBody = try? JSONSerialization.data(withJSONObject: g)
+        let giden = g["noktalar"] as? [[String: Any]]
+        URLSession.shared.dataTask(with: r) { veri, cevap, hata in
+            DispatchQueue.main.async {
+                self.gonderiliyor = false
+                // Gönderilemeyen toplu noktalar bir sonraki gönderime kalır (internet yokken kayıt kaybolmaz).
+                if let giden, hata != nil || ((cevap as? HTTPURLResponse)?.statusCode ?? 500) >= 300 { self.toplu = Array((giden + self.toplu).suffix(3000)) }
+                if let veri, let liste = try? JSONSerialization.jsonObject(with: veri) as? [[String: Any]] { self.isle(liste) }
+                UIApplication.shared.endBackgroundTask(gorev)
+            }
+        }.resume()
+    }
+
+    private func nokta(_ loc: CLLocation) -> [String: Any] {
         var g: [String: Any] = [
-            "_type": "location",
             "lat": loc.coordinate.latitude, "lon": loc.coordinate.longitude,
             "tst": Int(loc.timestamp.timeIntervalSince1970), "acc": Int(loc.horizontalAccuracy),
         ]
         if loc.speed >= 0 { g["vel"] = Int(loc.speed * 3.6) }
         if loc.verticalAccuracy >= 0 && loc.verticalAccuracy < 50 { g["alt"] = Int(loc.altitude) }
-        let pil = UIDevice.current.batteryLevel
-        if pil >= 0 { g["batt"] = Int(pil * 100) }
-        r.httpBody = try? JSONSerialization.data(withJSONObject: g)
-        URLSession.shared.dataTask(with: r) { veri, _, _ in
-            DispatchQueue.main.async {
-                self.gonderiliyor = false
-                if let veri, let liste = try? JSONSerialization.jsonObject(with: veri) as? [[String: Any]] { self.isle(liste) }
-                UIApplication.shared.endBackgroundTask(gorev)
-            }
-        }.resume()
+        return g
+    }
+
+    // Sayfadan mod değişince hemen uygulanır (sunucu da aynı modu bir sonraki cevapta doğrular).
+    func takipAyarla(_ t: String) {
+        if t == "gizli" { gizliAyarla(true); return }
+        if mod == -1 { gizliAyarla(false) }
+        takip = t; d.set(t, forKey: "takip"); toplu = []; sonGonderim = .distantPast; uygula()
+        Kopru.shared.durumGonder()
     }
 
     private func isle(_ liste: [[String: Any]]) {
@@ -326,6 +358,7 @@ final class Konum: NSObject, CLLocationManagerDelegate {
                 if let v = (c["monitoring"] as? NSNumber)?.intValue { mod = v; d.set(v, forKey: "mod"); degisti = true }
                 if let v = (c["locatorInterval"] as? NSNumber)?.doubleValue, v > 0 { aralik = v; d.set(v, forKey: "aralik"); degisti = true }
                 if let v = (c["locatorDisplacement"] as? NSNumber)?.doubleValue, v > 0 { mesafe = v; d.set(v, forKey: "mesafe"); degisti = true }
+                if let v = c["kayakTakip"] as? String, v != "gizli", v != takip { takip = v; d.set(v, forKey: "takip"); degisti = true }
             } else if tur == "kayak-bildirim" {
                 Bildirim.shared.goster(baslik: o["baslik"] as? String ?? "Aksi Kayak", metin: o["metin"] as? String ?? "", etiket: o["etiket"] as? String, acil: (o["acil"] as? Bool) ?? false)
             }
