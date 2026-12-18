@@ -7,6 +7,8 @@ import WebKit
 import CoreLocation
 import UserNotifications
 import UIKit
+import CoreMotion
+import HealthKit
 
 let SAYFA = URL(string: "https://aksi.systems/snowboard/")!
 
@@ -27,7 +29,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = Bildirim.shared
         // Konum nedeniyle arka planda yeniden başlatılmış olabilir: kayıtlı kimlik varsa takibi sürdür.
+        Bildirim.shared.kategoriler()
         Konum.shared.baslat()
+        Dusme.shared.guncelle()
         return true
     }
 }
@@ -89,6 +93,16 @@ final class Kopru: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUID
             if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
         case "durum":
             break
+        case "dusme":
+            Dusme.shared.acikAyarla((g["acik"] as? Bool) ?? true)
+        case "dusmeIptal":
+            Dusme.shared.iptal()
+        case "dusmeYardim":
+            Dusme.shared.yardimCagir()
+        case "dusmeDene":
+            Dusme.shared.deneme()
+        case "nabiz":
+            if let bas = (g["bas"] as? NSNumber)?.doubleValue, let son = (g["son"] as? NSNumber)?.doubleValue { Nabiz.shared.oku(bas: bas, son: son) }
         default:
             break
         }
@@ -112,6 +126,9 @@ final class Kopru: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUID
                     "mod": Konum.shared.mod,
                     "kimlik": Konum.shared.kimlik != nil,
                     "bildirim": s.authorizationStatus == .authorized,
+                    "dusme": Dusme.shared.acik,
+                    "nabiz": HKHealthStore.isHealthDataAvailable(),
+                    "surum": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
                 ]
                 guard let veri = try? JSONSerialization.data(withJSONObject: d), let json = String(data: veri, encoding: .utf8) else { return }
                 self.web?.evaluateJavaScript("window.kayakUygulamaDurum && window.kayakUygulamaDurum(\(json))", completionHandler: nil)
@@ -190,6 +207,7 @@ final class Konum: NSObject, CLLocationManagerDelegate {
     private var sonGonderim = Date.distantPast
     private var gonderiliyor = false
     private var bekleyen: CLLocation?
+    var sonKonum: CLLocation?
 
     override init() {
         super.init()
@@ -253,6 +271,7 @@ final class Konum: NSObject, CLLocationManagerDelegate {
         default:
             m.startUpdatingLocation(); m.startMonitoringSignificantLocationChanges()
         }
+        Dusme.shared.guncelle()
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
@@ -263,7 +282,7 @@ final class Konum: NSObject, CLLocationManagerDelegate {
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let son = locations.last, son.horizontalAccuracy >= 0, son.horizontalAccuracy < 150 else { return }
-        bekleyen = son
+        bekleyen = son; sonKonum = son
         if mod != 2 || Date().timeIntervalSince(sonGonderim) >= aralik { gonder() }
     }
 
@@ -286,6 +305,7 @@ final class Konum: NSObject, CLLocationManagerDelegate {
             "tst": Int(loc.timestamp.timeIntervalSince1970), "acc": Int(loc.horizontalAccuracy),
         ]
         if loc.speed >= 0 { g["vel"] = Int(loc.speed * 3.6) }
+        if loc.verticalAccuracy >= 0 && loc.verticalAccuracy < 50 { g["alt"] = Int(loc.altitude) }
         let pil = UIDevice.current.batteryLevel
         if pil >= 0 { g["batt"] = Int(pil * 100) }
         r.httpBody = try? JSONSerialization.data(withJSONObject: g)
@@ -325,6 +345,23 @@ final class Bildirim: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    func kategoriler() {
+        let iyi = UNNotificationAction(identifier: "iyiyim", title: "İyiyim", options: [])
+        let yardim = UNNotificationAction(identifier: "yardim", title: "Yardım çağır", options: [.destructive])
+        UNUserNotificationCenter.current().setNotificationCategories([UNNotificationCategory(identifier: "dusme", actions: [iyi, yardim], intentIdentifiers: [])])
+    }
+
+    func dusmeSor(kalan: Int) {
+        let c = UNMutableNotificationContent()
+        c.title = "Düştün mü?"
+        c.body = "\(kalan) sn içinde “İyiyim” demezsen grubuna acil uyarı ve konumun gider."
+        c.sound = .default
+        c.categoryIdentifier = "dusme"
+        if #available(iOS 15.0, *) { c.interruptionLevel = .timeSensitive }
+        c.userInfo = ["etiket": "dusme"]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "dusme", content: c, trigger: nil))
+    }
+
     func goster(baslik: String, metin: String, etiket: String?, acil: Bool) {
         let c = UNMutableNotificationContent()
         c.title = baslik
@@ -343,10 +380,138 @@ final class Bildirim: NSObject, UNUserNotificationCenterDelegate {
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         let etiket = response.notification.request.content.userInfo["etiket"] as? String ?? ""
+        if etiket == "dusme" {
+            if response.actionIdentifier == "yardim" { Dusme.shared.yardimCagir() }
+            else if response.actionIdentifier == "iyiyim" { Dusme.shared.iptal() }
+            // Bildirime dokunup uygulamayı açtıysa sayfadaki sayaçtan karar verir.
+            completionHandler(); return
+        }
         let hash = etiket == "sohbet" ? "#sohbet" : ""
         if !hash.isEmpty {
             Kopru.shared.web?.evaluateJavaScript("location.hash = '\(hash)'", completionHandler: nil)
         }
         completionHandler()
+    }
+}
+
+// MARK: - Düşme algılama
+// Yalnız takip "hareket" modundayken (lift saatleri) ivmeölçer 25 Hz dinlenir.
+// Sert darbe (> 5 g) + ardından 25 sn hareketsizlik (telefon kıpırdamıyor, GPS hızı < 3 km/sa) → 30 sn sayaç
+// (bildirim + sayfada uyarı). "İyiyim" denmezse gruba acil uyarı ve konum gider.
+final class Dusme {
+    static let shared = Dusme()
+    let mm = CMMotionManager()
+    let d = UserDefaults.standard
+    var acik: Bool { d.object(forKey: "dusme") == nil ? true : d.bool(forKey: "dusme") }
+    private var darbe: Date?
+    private var pencere: [Double] = []
+    private var sayac: Timer?
+    private var kalan = 0
+    private let kuyruk = OperationQueue()
+
+    func acikAyarla(_ v: Bool) { d.set(v, forKey: "dusme"); guncelle() }
+
+    func guncelle() {
+        let calis = acik && Konum.shared.kimlik != nil && Konum.shared.mod == 2 && mm.isAccelerometerAvailable
+        if calis && !mm.isAccelerometerActive {
+            mm.accelerometerUpdateInterval = 1.0 / 25
+            mm.startAccelerometerUpdates(to: kuyruk) { [weak self] v, _ in
+                guard let a = v?.acceleration else { return }
+                let g = (a.x * a.x + a.y * a.y + a.z * a.z).squareRoot()
+                DispatchQueue.main.async { self?.ornek(g) }
+            }
+        } else if !calis && mm.isAccelerometerActive {
+            mm.stopAccelerometerUpdates(); darbe = nil
+        }
+    }
+
+    private func ornek(_ g: Double) {
+        if sayac != nil { return }
+        if g > 5.0 { darbe = Date(); pencere = []; return }
+        guard let t = darbe else { return }
+        let gecen = Date().timeIntervalSince(t)
+        if gecen < 2 { return } // darbenin hemen sonrası (yuvarlanma) sayılmaz
+        pencere.append(g)
+        // Hareket varsa (kalkıp devam etti) iptal.
+        if abs(g - 1.0) > 0.35 { darbe = nil; return }
+        if gecen >= 27 {
+            let ort = pencere.reduce(0, +) / Double(max(pencere.count, 1))
+            let sapma = (pencere.map { ($0 - ort) * ($0 - ort) }.reduce(0, +) / Double(max(pencere.count, 1))).squareRoot()
+            let hiz = Konum.shared.sonKonum.map { $0.speed >= 0 ? $0.speed * 3.6 : 0 } ?? 0
+            darbe = nil
+            if sapma < 0.08 && hiz < 3 { sayimBaslat() }
+        }
+    }
+
+    func deneme() { sayimBaslat() }
+
+    private func sayimBaslat() {
+        guard sayac == nil else { return }
+        kalan = 30
+        Bildirim.shared.dusmeSor(kalan: kalan)
+        sayfayaBildir()
+        sayac = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.kalan -= 1
+            self.sayfayaBildir()
+            if self.kalan <= 0 { self.yardimCagir() }
+        }
+    }
+
+    private func sayfayaBildir() {
+        Kopru.shared.web?.evaluateJavaScript("window.kayakDusme && window.kayakDusme({ kalan: \(sayac == nil ? -1 : kalan) })", completionHandler: nil)
+    }
+
+    func iptal() {
+        sayac?.invalidate(); sayac = nil; darbe = nil
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["dusme"])
+        sayfayaBildir()
+    }
+
+    func yardimCagir() {
+        sayac?.invalidate(); sayac = nil
+        sayfayaBildir()
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["dusme"])
+        guard let k = Konum.shared.kimlik, let loc = Konum.shared.sonKonum, let url = URL(string: k.sunucu + "/olay") else { return }
+        var gorev = UIBackgroundTaskIdentifier.invalid
+        gorev = UIApplication.shared.beginBackgroundTask(withName: "dusme") { UIApplication.shared.endBackgroundTask(gorev) }
+        var r = URLRequest(url: url, timeoutInterval: 30)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.setValue("\(k.id):\(k.anahtar)", forHTTPHeaderField: "X-Kayak")
+        r.httpBody = try? JSONSerialization.data(withJSONObject: ["tur": "acil", "lat": loc.coordinate.latitude, "lon": loc.coordinate.longitude, "not": "Düşme algılandı, cevap vermiyor"])
+        URLSession.shared.dataTask(with: r) { _, cevap, _ in
+            let ok = ((cevap as? HTTPURLResponse)?.statusCode ?? 0) < 300
+            DispatchQueue.main.async {
+                Bildirim.shared.goster(baslik: ok ? "🚨 Acil uyarı gönderildi" : "Acil uyarı gönderilemedi", metin: ok ? "Grubun konumunu görüyor." : "İnternet yok. Mümkünse ara: 112", etiket: nil, acil: true)
+                UIApplication.shared.endBackgroundTask(gorev)
+            }
+        }.resume()
+    }
+}
+
+// MARK: - Nabız (Apple Saat → Sağlık): yalnız telefonda okunur, gün özetinde gösterilir; sunucuya gitmez.
+final class Nabiz {
+    static let shared = Nabiz()
+    let saglik = HKHealthStore()
+
+    func oku(bas: Double, son: Double) {
+        guard HKHealthStore.isHealthDataAvailable(), let tur = HKQuantityType.quantityType(forIdentifier: .heartRate) else { return gonder([], hata: "Sağlık verisi yok") }
+        saglik.requestAuthorization(toShare: nil, read: [tur]) { _, _ in
+            let p = HKQuery.predicateForSamples(withStart: Date(timeIntervalSince1970: bas), end: Date(timeIntervalSince1970: son), options: [])
+            let q = HKSampleQuery(sampleType: tur, predicate: p, limit: 5000, sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]) { _, ornekler, hata in
+                let birim = HKUnit.count().unitDivided(by: .minute())
+                let l = (ornekler as? [HKQuantitySample] ?? []).map { [Int($0.startDate.timeIntervalSince1970), Int($0.quantity.doubleValue(for: birim))] }
+                DispatchQueue.main.async { self.gonder(l, hata: hata == nil ? nil : "Okunamadı") }
+            }
+            self.saglik.execute(q)
+        }
+    }
+
+    private func gonder(_ l: [[Int]], hata: String?) {
+        var d: [String: Any] = ["ornekler": l]
+        if let hata { d["hata"] = hata }
+        guard let v = try? JSONSerialization.data(withJSONObject: d), let j = String(data: v, encoding: .utf8) else { return }
+        Kopru.shared.web?.evaluateJavaScript("window.kayakNabiz && window.kayakNabiz(\(j))", completionHandler: nil)
     }
 }

@@ -22,6 +22,8 @@ targets:
         NSLocationWhenInUseUsageDescription: "Kayarken grubun seni haritada görmesi için konumun kullanılır."
         NSLocationAlwaysAndWhenInUseUsageDescription: "Telefon cebindeyken de grubun seni görebilmesi için “Her Zaman” izni gerekir. Lift saatleri dışında pil için seyrek gönderilir."
         NSMicrophoneUsageDescription: "Bas-konuş sesli mesajları için mikrofon kullanılır."
+        NSHealthShareUsageDescription: "Apple Saat nabız verin gün özetinde inişlerinle birlikte gösterilir. Veri telefonunda kalır."
+        NSMotionUsageDescription: "Düşme algılama için hareket sensörü kullanılır."
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIRequiresFullScreen: true
         ITSAppUsesNonExemptEncryption: false
