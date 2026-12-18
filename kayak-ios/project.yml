@@ -23,6 +23,7 @@ targets:
         NSLocationAlwaysAndWhenInUseUsageDescription: "Telefon cebindeyken de grubun seni görebilmesi için “Her Zaman” izni gerekir. Lift saatleri dışında pil için seyrek gönderilir."
         NSMicrophoneUsageDescription: "Bas-konuş sesli mesajları için mikrofon kullanılır."
         NSHealthShareUsageDescription: "Apple Saat nabız verin gün özetinde inişlerinle birlikte gösterilir. Veri telefonunda kalır."
+        NSHealthUpdateUsageDescription: "Snowbud Sağlık uygulamasına veri yazmaz; yalnız nabzını okuyup gün özetinde gösterir."
         NSMotionUsageDescription: "Düşme algılama için hareket sensörü kullanılır."
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIRequiresFullScreen: true
