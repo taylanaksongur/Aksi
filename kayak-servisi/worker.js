@@ -240,7 +240,7 @@ export class KayakDeposu {
     // Aynı kişiyi başka cihaza (uygulama, ikinci telefon) taşımak için 10 dk geçerli, tek kullanımlık kod.
     if (yol === '/aktarim' && m === 'POST') {
       const g = await this.govde(istek);
-      if (!g.anahtar || await sha256(String(g.anahtar)) !== ben.anahtarHash) throw new Hata(400, 'Kimlik doğrulanamadı');
+      if (!g.anahtar || !(await this.kimlik(ben.id + ':' + String(g.anahtar)))) throw new Hata(400, 'Kimlik doğrulanamadı');
       this.aktarimTemizle(simdi);
       const harf = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
       const kod = [...rastgele(6)].map((b) => harf[b % harf.length]).join('');
@@ -344,7 +344,9 @@ export class KayakDeposu {
     const [id, anahtar] = String(baslik || '').split(':');
     const k = id && this.kisiler.get(id);
     if (!k || !anahtar) return null;
-    return k.anahtarHash === await sha256(anahtar) ? k : null;
+    const h = await sha256(anahtar);
+    // Aynı kişinin başka cihazları (aynı adla yeniden giriş) ek anahtarla girer.
+    return k.anahtarHash === h || (k.ekAnahtar || []).includes(h) ? k : null;
   }
 
   // ---------- katılım ----------
@@ -353,7 +355,18 @@ export class KayakDeposu {
     let ad = String(g.ad || '').replace(/\s+/g, ' ').trim().slice(0, 24);
     if (ad.length < 2) throw new Hata(400, 'Adını yaz');
     if (this.grup && !this.grup.onayGerekli) {
-      // Açık grup: davet kodunu bilen doğrudan girer. Aynı ad varsa sonuna sayı eklenir (kimse başkasının yerine geçemez).
+      // Açık grup: davet kodunu bilen doğrudan girer.
+      // Aynı ad varsa sayfa "Bu sen misin?" diye sorar: evet → aynı kişi olarak (ek cihaz anahtarıyla, yöneticilik korunur) girer,
+      // eski cihazı da çalışmaya devam eder ve ona "yeni cihazdan giriş" bildirimi gider; hayır → sonuna sayı eklenmiş yeni kişi.
+      const ayni = [...this.kisiler.values()].find((k) => adAnahtar(k.ad) === adAnahtar(ad));
+      if (ayni && g.ayni !== true && g.ayni !== false) throw new Hata(409, 'AYNI_AD');
+      if (ayni && g.ayni === true) {
+        const anahtar = b64url(rastgele(18));
+        ayni.ekAnahtar = [await sha256(anahtar), ...(ayni.ekAnahtar || [])].slice(0, 4);
+        await this.kaydet(ayni);
+        if ((ayni.push || []).length) await this.gonder([...ayni.push], { baslik: 'Snowbud', metin: ayni.ad + ' adıyla yeni bir cihazdan giriş yapıldı. Sen değilsen grup yöneticisine haber ver.', etiket: 'giris', url: '/snowboard/' });
+        return this.json(200, { id: ayni.id, anahtar, ad: ayni.ad, durum: ayni.durum, yonetici: !!ayni.yonetici });
+      }
       if (this.kisiler.size >= EN_FAZLA_KISI) throw new Hata(429, 'Grup dolu');
       const adlar = new Set([...this.kisiler.values()].map((k) => adAnahtar(k.ad)));
       let aday = ad, i = 2;
