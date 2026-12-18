@@ -25,6 +25,54 @@ const sha256 = async (s) => hex(new Uint8Array(await crypto.subtle.digest('SHA-2
 const sayi = (v, min, max) => { const n = Number(v); return Number.isFinite(n) && n >= min && n <= max ? n : null; };
 const saatDakika = (s) => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
 // Türkiye yaz saati uygulamıyor: sabit UTC+3.
+const mesafe = (a, b) => { const r = Math.PI / 180, x = (b[1] - a[1]) * r * Math.cos((a[0] + b[0]) / 2 * r), y = (b[0] - a[0]) * r; return Math.hypot(x, y) * 6371000; };
+/* Gün özeti: nokta [t(sn), lat, lon, alt|null, vel|null]. Yükseklik varsa iniş/çıkış yükseklikten, yoksa hızdan
+   ayrılır. İniş: aşağı/hızlı hareket; lift: yukarı ya da 5–25 km/sa düzgün hareket. */
+function gunOzet(n) {
+  const o = { inis: 0, lift: 0, mesafe: 0, dikey: 0, maks: 0, ort: 0, sure: 0, ilk: null, son: null, yuksek: null, kosular: [] };
+  if (!n || n.length < 2) return o;
+  const altVar = n.filter((p) => p[3] != null).length > n.length / 2;
+  o.ilk = n[0][0]; o.son = n[n.length - 1][0];
+  let kosu = null, liftte = false, liftMesafe = 0;
+  // Yükseklik yoksa lift: ±3 noktalık pencerede neredeyse düz çizgi ve 5–25 km/sa düzgün hız (pistte kıvrılarak inilir).
+  const duz = (i) => {
+    const a = Math.max(0, i - 3), b = Math.min(n.length - 1, i + 3); if (b - a < 4) return false;
+    let yol = 0; for (let j = a + 1; j <= b; j++) { const d = mesafe([n[j - 1][1], n[j - 1][2]], [n[j][1], n[j][2]]), dt = n[j][0] - n[j - 1][0]; if (dt <= 0 || dt > 90) return false; const v = d / dt * 3.6; if (v < 4 || v > 26) return false; yol += d; }
+    return yol > 60 && mesafe([n[a][1], n[a][2]], [n[b][1], n[b][2]]) / yol > 0.97;
+  };
+  const bitir = () => { if (kosu && kosu.mesafe > 150 && kosu.son - kosu.bas > 20) { o.kosular.push(kosu); o.inis++; o.mesafe += kosu.mesafe; o.dikey += kosu.dikey; o.sure += kosu.son - kosu.bas; o.maks = Math.max(o.maks, kosu.maks); } kosu = null; };
+  for (let i = 1; i < n.length; i++) {
+    const a = n[i - 1], b = n[i], dt = b[0] - a[0];
+    if (b[3] != null) o.yuksek = Math.max(o.yuksek ?? -1e9, b[3]);
+    if (dt <= 0) continue;
+    if (dt > 240) { bitir(); liftte = false; continue; }
+    const d = mesafe([a[1], a[2]], [b[1], b[2]]), v = d / dt * 3.6;
+    if (v > 150) continue; // GPS sıçraması
+    const dz = altVar && a[3] != null && b[3] != null ? b[3] - a[3] : null;
+    const egim = dz != null && d > 5 ? dz / d : null;
+    const yukari = egim != null ? egim > 0.08 : duz(i);
+    const asagi = egim != null ? egim < -0.03 && v > 6 : !yukari && v > 8;
+    if (yukari && !asagi) {
+      bitir();
+      if (!liftte) { liftte = true; liftMesafe = 0; }
+      liftMesafe += d; if (liftMesafe > 200 && liftMesafe - d <= 200) o.lift++;
+      continue;
+    }
+    liftte = false;
+    if (asagi) {
+      if (!kosu) kosu = { bas: a[0], son: b[0], mesafe: 0, dikey: 0, maks: 0, i: i - 1 };
+      kosu.son = b[0]; kosu.mesafe += d; if (dz != null && dz < 0) kosu.dikey -= dz;
+      const hiz = b[4] != null && b[4] <= 140 ? Math.max(b[4], dt <= 60 ? v : 0) : (dt <= 60 ? v : 0);
+      kosu.maks = Math.max(kosu.maks, Math.min(hiz, 140)); kosu.j = i;
+    } else if (v < 3 && kosu && b[0] - kosu.son > 90) bitir();
+  }
+  bitir();
+  o.ort = o.sure ? Math.round(o.mesafe / o.sure * 3.6) : 0;
+  o.mesafe = Math.round(o.mesafe); o.dikey = altVar ? Math.round(o.dikey) : null; o.maks = Math.round(o.maks);
+  o.kosular = o.kosular.map((k) => ({ bas: k.bas, son: k.son, mesafe: Math.round(k.mesafe), dikey: altVar ? Math.round(k.dikey) : null, maks: Math.round(k.maks), i: k.i, j: k.j }));
+  if (o.yuksek != null) o.yuksek = Math.round(o.yuksek);
+  return o;
+}
 const trDakika = (t) => { const d = new Date(t + 3 * 3600000); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
 const adAnahtar = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('tr');
 const trGun = (t) => new Date(t + 3 * 3600000).toISOString().slice(0, 10);
@@ -169,8 +217,25 @@ export class KayakDeposu {
       const g = await this.govde(istek);
       // OwnTracks son bir dakikada gönderdiyse web konumu yok sayılır (çift iz olmasın).
       if (ben.son && ben.son.kaynak === 'ot' && simdi - ben.son.tst < 60000) return this.json(200, { ok: true });
-      await this.konumYaz(ben, { lat: g.lat, lon: g.lon, acc: g.acc, tst: simdi, kaynak: 'web' }, simdi);
+      await this.konumYaz(ben, { lat: g.lat, lon: g.lon, acc: g.acc, alt: g.alt, vel: g.vel, tst: simdi, kaynak: 'web' }, simdi);
       return this.json(200, { ok: true });
+    }
+    if (yol === '/gun' && m === 'GET') {
+      const kim = this.kisiler.get(url.searchParams.get('id') || ben.id), gun = url.searchParams.get('gun') || trGun(simdi);
+      if (!kim || kim.durum !== 'onayli' || (kim.gizli && kim.id !== ben.id)) throw new Hata(404, 'Kişi bulunamadı');
+      const g = await this.gunIzi(kim.id), n = g.veri[gun] || [];
+      return this.json(200, { id: kim.id, ad: kim.ad, renk: kim.renk, gun, gunler: Object.keys(g.veri).sort(), noktalar: n, ozet: gunOzet(n) });
+    }
+    if (yol === '/ozetler' && m === 'GET') {
+      const gun = url.searchParams.get('gun') || trGun(simdi), liste = [];
+      for (const k of this.kisiler.values()) {
+        if (k.durum !== 'onayli' || (k.gizli && k.id !== ben.id)) continue;
+        const n = (await this.gunIzi(k.id)).veri[gun];
+        if (!n || n.length < 2) continue;
+        const { kosular, ...ozet } = gunOzet(n);
+        liste.push({ id: k.id, ad: k.ad, renk: k.renk, ozet });
+      }
+      return this.json(200, { gun, liste });
     }
     if (yol === '/gizle' && m === 'POST') {
       ben.gizli = !!(await this.govde(istek)).gizli; await this.kaydet(ben);
@@ -276,7 +341,7 @@ export class KayakDeposu {
     if (uygulama !== !!ben.uygulama) { ben.uygulama = uygulama; await this.kaydet(ben); }
     if (g && g._type === 'location' && Number.isFinite(g.lat) && Number.isFinite(g.lon)) {
       const tst = Number.isFinite(g.tst) ? Math.min(g.tst * 1000, simdi) : simdi;
-      await this.konumYaz(ben, { lat: g.lat, lon: g.lon, acc: g.acc, batt: g.batt, vel: g.vel, tst, kaynak: 'ot' }, simdi);
+      await this.konumYaz(ben, { lat: g.lat, lon: g.lon, acc: g.acc, batt: g.batt, vel: g.vel, alt: g.alt, tst, kaynak: 'ot' }, simdi);
     }
     const cevap = [];
     // Kayak iOS uygulaması: bekleyen bildirimler konum cevabıyla gider (uygulama yerel bildirim gösterir).
@@ -300,10 +365,29 @@ export class KayakDeposu {
     if (sayi(n.batt, 0, 100) != null) yeni.batt = Math.round(n.batt);
     else if (ben.son && ben.son.batt != null && simdi - ben.son.tst < 3600000) yeni.batt = ben.son.batt;
     if (sayi(n.vel, 0, 400) != null) yeni.vel = Math.round(n.vel);
+    if (sayi(n.alt, -500, 9000) != null) yeni.alt = Math.round(n.alt);
     // Gecikmeli gelen (kuyruktan) nokta yalnız ize eklenir, son konumu geri almaz.
     if (!ben.son || yeni.tst >= ben.son.tst) ben.son = yeni;
     ben.iz = [...(ben.iz || []), [yeni.lat, yeni.lon, yeni.tst]].filter((p) => simdi - p[2] < IZ_SURE).sort((a, b) => a[2] - b[2]).slice(-200);
     await this.kaydet(ben);
+    if (yeni.acc == null || yeni.acc <= 60) await this.gunEkle(ben.id, [Math.round(yeni.tst / 1000), yeni.lat, yeni.lon, yeni.alt ?? null, yeni.vel ?? null], simdi);
+  }
+
+  // ---------- gün izi (gün özeti için; telefonda değil, grubun nesnesinde; son 3 gün) ----------
+  async gunIzi(id) {
+    if (!this.gunler) this.gunler = new Map();
+    if (!this.gunler.has(id)) this.gunler.set(id, { veri: (await this.state.storage.get('g:' + id)) || {}, yazilmamis: 0, yazim: Date.now() });
+    return this.gunler.get(id);
+  }
+  async gunEkle(id, p, simdi) {
+    const g = await this.gunIzi(id), gun = trGun(p[0] * 1000);
+    const liste = g.veri[gun] || (g.veri[gun] = []);
+    if (liste.length >= 5000) return;
+    if (liste.length && p[0] <= liste[liste.length - 1][0]) { if (liste.some((x) => x[0] === p[0])) return; liste.push(p); liste.sort((a, b) => a[0] - b[0]); }
+    else liste.push(p);
+    for (const k of Object.keys(g.veri)) if (k < trGun(simdi - 3 * 86400000)) delete g.veri[k];
+    // Yazma kotasını korumak için 6 noktada ya da 4 dakikada bir kaydedilir.
+    if (++g.yazilmamis >= 6 || simdi - g.yazim > 240000) { await this.state.storage.put('g:' + id, g.veri); g.yazilmamis = 0; g.yazim = simdi; }
   }
 
   harita(ben, simdi, ms) {
