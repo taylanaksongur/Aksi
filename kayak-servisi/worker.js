@@ -444,7 +444,9 @@ export class KayakDeposu {
   }
 
   grupBilgi() {
-    return this.grup ? { kod: this.grup.kod, ad: this.grup.ad, onayGerekli: !!this.grup.onayGerekli } : { kod: null, ad: 'Sarıkamış', onayGerekli: true };
+    // merkez: grubun kayak merkezi (haritada açılış yeri ve önerilen indirme). Eski ana grup Sarıkamış.
+    const merkez = this.ayar.merkez || (this.grup ? null : 'sarikamis');
+    return this.grup ? { kod: this.grup.kod, ad: this.grup.ad, onayGerekli: !!this.grup.onayGerekli, merkez } : { kod: null, ad: 'Sarıkamış', onayGerekli: true, merkez };
   }
 
   // ---------- iç uçlar (yalnız worker'dan; dışarıdan /ic/ yolları engelli) ----------
@@ -543,6 +545,7 @@ export class KayakDeposu {
       if (g.mesafe != null) { const v = sayi(g.mesafe, 10, 1000); if (v == null) throw new Hata(400, 'Mesafe 10–1000 m'); a.mesafe = Math.round(v); }
       if ('bitis' in g) a.bitis = g.bitis ? sayi(g.bitis, simdi - 86400000, simdi + 400 * 86400000) : null;
       if ('bitti' in g) a.bitti = !!g.bitti;
+      if ('merkez' in g) { if (g.merkez && !/^[a-z0-9-]{2,30}$/.test(g.merkez)) throw new Hata(400, 'Kayak merkezi'); a.merkez = g.merkez || null; }
       if (this.grup && (g.grupAd != null || g.onayGerekli != null)) {
         if (g.grupAd != null) { const ga = String(g.grupAd).replace(/\s+/g, ' ').trim().slice(0, 30); if (ga.length < 2) throw new Hata(400, 'Grup adı'); this.grup.ad = ga; }
         if (g.onayGerekli != null) this.grup.onayGerekli = !!g.onayGerekli;
