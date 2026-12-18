@@ -218,6 +218,7 @@ export class KayakDeposu {
     if (yol === '/ot' && m === 'POST') return this.owntracks(istek, simdi);
     if (yol === '/telsiz') return this.telsizBaglan(istek, url);
     if (yol === '/katil' && m === 'POST') return this.katil(await this.govde(istek), simdi);
+    if (yol === '/aktarim/al' && m === 'POST') return this.aktarimAl(await this.govde(istek), simdi);
     if (yol === '/vapid' && m === 'GET') return this.json(200, { anahtar: (await this.vapidAl()).pub });
     if (yol === '/bildirim' && m === 'POST') {
       const { e } = await this.govde(istek);
@@ -236,6 +237,16 @@ export class KayakDeposu {
       return this.json(200, { durum: ben.durum, ad: ben.ad, renk: ben.renk, tid: ben.tid, gizli: !!ben.gizli, takip: this.takipModu(ben), yonetici: !!ben.yonetici, grup: this.grupBilgi(), bitti: !!this.ayar.bitti, otAyar: this.otAyar(simdi, ben) });
     }
     if (ben.durum !== 'onayli') throw new Hata(403, 'Onay bekleniyor');
+    // Aynı kişiyi başka cihaza (uygulama, ikinci telefon) taşımak için 10 dk geçerli, tek kullanımlık kod.
+    if (yol === '/aktarim' && m === 'POST') {
+      const g = await this.govde(istek);
+      if (!g.anahtar || await sha256(String(g.anahtar)) !== ben.anahtarHash) throw new Hata(400, 'Kimlik doğrulanamadı');
+      this.aktarimTemizle(simdi);
+      const harf = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const kod = [...rastgele(6)].map((b) => harf[b % harf.length]).join('');
+      this.aktarimlar.set(kod, { id: ben.id, anahtar: String(g.anahtar), bitis: simdi + 600000 });
+      return this.json(200, { kod, sure: 600 });
+    }
     if (yol === '/harita' && m === 'GET') return this.json(200, this.harita(ben, simdi, Number(url.searchParams.get('ms')) || 0));
     if (yol === '/mesaj' && m === 'POST') return this.mesajEkle(ben, await this.govde(istek), simdi);
     if (yol === '/mesaj-sil' && m === 'POST') {
@@ -309,6 +320,24 @@ export class KayakDeposu {
       return this.json(200, { ok: true });
     }
     throw new Hata(404, 'Bulunamadı');
+  }
+
+  aktarimTemizle(simdi) {
+    if (!this.aktarimlar) this.aktarimlar = new Map();
+    for (const [k, v] of this.aktarimlar) if (v.bitis < simdi) this.aktarimlar.delete(k);
+  }
+
+  async aktarimAl(g, simdi) {
+    this.aktarimTemizle(simdi);
+    // Kaba deneme koruması: 10 dakikada en fazla 20 yanlış kod.
+    if (!this.aktarimHata || this.aktarimHata.bas < simdi - 600000) this.aktarimHata = { bas: simdi, sayi: 0 };
+    if (this.aktarimHata.sayi >= 20) throw new Hata(429, 'Çok fazla deneme, biraz sonra tekrar dene');
+    const kod = String(g.kod || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const a = this.aktarimlar.get(kod);
+    const k = a && this.kisiler.get(a.id);
+    if (!a || !k) { this.aktarimHata.sayi++; throw new Hata(404, 'Kod geçersiz ya da süresi doldu'); }
+    this.aktarimlar.delete(kod);
+    return this.json(200, { id: k.id, anahtar: a.anahtar, ad: k.ad, durum: k.durum, yonetici: !!k.yonetici });
   }
 
   async kimlik(baslik) {
