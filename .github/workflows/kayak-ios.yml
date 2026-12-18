@@ -18,6 +18,7 @@ jobs:
       P12: ${{ secrets.KAYAK_P12 }}
       P12_SIFRE: ${{ secrets.KAYAK_P12_SIFRE }}
       PROFIL: ${{ secrets.KAYAK_PROFIL }}
+      PROFIL_TF: ${{ secrets.KAYAK_PROFIL_TF }}   # App Store profili (TestFlight iç test); varsa ayrıca TestFlight'a yüklenir
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY: ${{ secrets.ASC_KEY }}
@@ -102,7 +103,7 @@ jobs:
           <key>bundle-identifier</key><string>$BID</string>
           <key>bundle-version</key><string>$SURUM</string>
           <key>kind</key><string>software</string>
-          <key>title</key><string>Kayak</string>
+          <key>title</key><string>Snowbud</string>
           </dict></dict></array></dict></plist>
           PLIST
           sed -i '' 's/^          //' ../kayak-yukle/manifest.plist
@@ -123,6 +124,40 @@ jobs:
             git push -q origin HEAD:main && break
             sleep 5
           done
+      - name: TestFlight'a yükle (iç test)
+        if: env.P12 != '' && env.PROFIL_TF != '' && env.ASC_KEY_ID != ''
+        working-directory: kayak-ios
+        run: |
+          set -e
+          echo "$P12" | tr -d ' \r\n' | base64 -D > c.p12
+          echo "$PROFIL_TF" | tr -d ' \r\n' | base64 -D > tf.mobileprovision
+          KC="$RUNNER_TEMP/tf.keychain-db"
+          security create-keychain -p gecici "$KC"
+          security set-keychain-settings "$KC"
+          security unlock-keychain -p gecici "$KC"
+          security import c.p12 -k "$KC" -P "$P12_SIFRE" -T /usr/bin/codesign
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          security set-key-partition-list -S apple-tool:,apple: -s -k gecici "$KC" >/dev/null
+          security cms -D -i tf.mobileprovision > tf.plist
+          if /usr/libexec/PlistBuddy -c 'Print :ProvisionedDevices' tf.plist >/dev/null 2>&1; then echo "::error::KAYAK_PROFIL_TF bir App Store profili değil (cihaz listesi var)"; exit 1; fi
+          /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' tf.plist > tf-ent.plist
+          TEAM=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' tf.plist)
+          APPID=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' tf.plist)
+          BID="${APPID#$TEAM.}"
+          rm -rf TF && mkdir -p TF/Payload && cp -R build/Release-iphoneos/Kayak.app TF/Payload/
+          APP=TF/Payload/Kayak.app
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $GITHUB_RUN_NUMBER" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BID" "$APP/Info.plist"
+          cp tf.mobileprovision "$APP/embedded.mobileprovision"
+          KIMLIK=$(security find-identity -v -p codesigning "$KC" | awk 'NR==1{print $2}')
+          codesign -f -s "$KIMLIK" --keychain "$KC" --entitlements tf-ent.plist --generate-entitlement-der "$APP"
+          codesign -v --verbose=2 "$APP"
+          (cd TF && zip -qry ../Snowbud-tf.ipa Payload)
+          mkdir -p ~/.appstoreconnect/private_keys
+          printf '%s\n' "$ASC_KEY" > ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
+          xcrun altool --upload-app -f Snowbud-tf.ipa -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" --output-format normal
+          echo "::notice::TestFlight'a yüklendi (derleme $GITHUB_RUN_NUMBER, $BID). App Store Connect'te işlenmesi ~10-30 dk."
+          security delete-keychain "$KC"; rm -rf c.p12 tf.mobileprovision tf.plist tf-ent.plist TF ~/.appstoreconnect/private_keys/AuthKey_*.p8
       - name: Sertifika yoksa
         if: env.P12 == '' || env.PROFIL == ''
         run: echo "::notice::Sertifika gizlileri yok; yalnız imzasız IPA üretildi (KAYAK_P12, KAYAK_P12_SIFRE, KAYAK_PROFIL)."
