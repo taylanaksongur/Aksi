@@ -13,7 +13,7 @@ permissions:
 concurrency: kayak-ios
 jobs:
   ipa:
-    runs-on: macos-15-intel   # arm64 kuyruğu doluyken Intel sunucu
+    runs-on: macos-26   # App Store / TestFlight artık iOS 26 SDK (Xcode 26) istiyor
     env:
       P12: ${{ secrets.KAYAK_P12 }}
       P12_SIFRE: ${{ secrets.KAYAK_P12_SIFRE }}
@@ -26,6 +26,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 30
+      - name: Xcode 26 seç
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$XC" ]; then sudo xcode-select -s "$XC"; fi
+          xcodebuild -version
       - name: XcodeGen
         run: brew install xcodegen
       - name: Derle (imzasız)
@@ -75,13 +80,8 @@ jobs:
           rm -f Kayak-imzali.ipa && zip -qry Kayak-imzali.ipa Payload
           # App Store (TestFlight) profili: cihaz listesi yok ve kurumsal değil → TestFlight'a yükle, sayfaya koyma.
           if ! /usr/libexec/PlistBuddy -c 'Print :ProvisionedDevices' p.plist >/dev/null 2>&1 && ! /usr/libexec/PlistBuddy -c 'Print :ProvisionsAllDevices' p.plist >/dev/null 2>&1; then
-            echo "App Store profili: TestFlight'a yüklenecek"
-            if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY" ]; then echo "::error::TestFlight için ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY gizlileri gerekli"; exit 1; fi
-            mkdir -p ~/.appstoreconnect/private_keys
-            printf '%s\n' "$ASC_KEY" > ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
-            xcrun altool --upload-app -f Kayak-imzali.ipa -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" --output-format normal
-            echo "::notice::TestFlight'a yüklendi (derleme $GITHUB_RUN_NUMBER). App Store Connect'te işlenmesi ~10-20 dk sürer."
-            security delete-keychain "$KC"; rm -f c.p12 p.mobileprovision p.plist ent.plist ~/.appstoreconnect/private_keys/AuthKey_*.p8
+            echo "::warning::KAYAK_PROFIL bir App Store profili (cihaz listesi yok): yükleme sayfası (ad hoc) güncellenmedi. Ad hoc profili KAYAK_PROFIL'e, App Store profilini KAYAK_PROFIL_TF'ye koy."
+            security delete-keychain "$KC"; rm -f c.p12 p.mobileprovision p.plist ent.plist
             exit 0
           fi
           SURUM="1.0.$GITHUB_RUN_NUMBER"
@@ -125,12 +125,12 @@ jobs:
             sleep 5
           done
       - name: TestFlight'a yükle (iç test)
-        if: env.P12 != '' && env.PROFIL_TF != '' && env.ASC_KEY_ID != ''
+        if: env.P12 != '' && (env.PROFIL_TF != '' || env.PROFIL != '') && env.ASC_KEY_ID != ''
         working-directory: kayak-ios
         run: |
           set -e
           echo "$P12" | tr -d ' \r\n' | base64 -D > c.p12
-          echo "$PROFIL_TF" | tr -d ' \r\n' | base64 -D > tf.mobileprovision
+          echo "${PROFIL_TF:-$PROFIL}" | tr -d ' \r\n' | base64 -D > tf.mobileprovision
           KC="$RUNNER_TEMP/tf.keychain-db"
           security create-keychain -p gecici "$KC"
           security set-keychain-settings "$KC"
@@ -139,7 +139,7 @@ jobs:
           security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
           security set-key-partition-list -S apple-tool:,apple: -s -k gecici "$KC" >/dev/null
           security cms -D -i tf.mobileprovision > tf.plist
-          if /usr/libexec/PlistBuddy -c 'Print :ProvisionedDevices' tf.plist >/dev/null 2>&1; then echo "::error::KAYAK_PROFIL_TF bir App Store profili değil (cihaz listesi var)"; exit 1; fi
+          if /usr/libexec/PlistBuddy -c 'Print :ProvisionedDevices' tf.plist >/dev/null 2>&1; then echo "::notice::App Store profili yok (KAYAK_PROFIL_TF); TestFlight atlandı."; security delete-keychain "$KC"; exit 0; fi
           /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' tf.plist > tf-ent.plist
           TEAM=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' tf.plist)
           APPID=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' tf.plist)
