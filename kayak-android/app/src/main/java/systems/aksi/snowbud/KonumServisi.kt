@@ -134,6 +134,7 @@ class KonumServisi : Service(), LocationListener {
     override fun onLocationChanged(l: Location) {
         if (!l.hasAccuracy() || l.accuracy >= 150) return
         bekleyen = l; sonKonum = l
+        Kopru.konum(l)
         if (Ayar.takip == "kayit" && Ayar.mod == 2 && l.accuracy < 50) {
             toplu.add(nokta(l)); if (toplu.size > 3000) toplu.subList(0, toplu.size - 3000).clear()
         }

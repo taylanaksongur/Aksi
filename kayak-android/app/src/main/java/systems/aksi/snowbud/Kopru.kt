@@ -15,6 +15,15 @@ object Kopru {
     private var ekran: WeakReference<AnaEkran>? = null
 
     fun bagla(w: WebView, e: AnaEkran) { web = WeakReference(w); ekran = WeakReference(e) }
+    @Volatile var gorunur = false
+
+    // Sayfa ekrandayken canlı hız/mesafe için konumu anında ilet (sunucuya sorulmaz).
+    fun konum(l: android.location.Location) {
+        if (!gorunur) return
+        val p = JSONObject().put("lat", l.latitude).put("lon", l.longitude).put("acc", l.accuracy.toDouble()).put("tst", l.time / 1000.0)
+        if (l.hasSpeed()) p.put("vel", l.speed * 3.6) else p.put("vel", JSONObject.NULL)
+        js("window.kayakKonum && window.kayakKonum($p)")
+    }
 
     fun js(kod: String) = ana.post { web?.get()?.evaluateJavascript(kod, null) }
 

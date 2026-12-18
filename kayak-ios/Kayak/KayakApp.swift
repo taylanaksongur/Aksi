@@ -291,6 +291,14 @@ final class Konum: NSObject, CLLocationManagerDelegate {
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let son = locations.last, son.horizontalAccuracy >= 0, son.horizontalAccuracy < 150 else { return }
         bekleyen = son; sonKonum = son
+        // Sayfa açıksa canlı hız/mesafe için konumu anında ilet (sunucuya sorulmaz).
+        if UIApplication.shared.applicationState == .active, let web = Kopru.shared.web {
+            var p = nokta(son); p["tst"] = son.timestamp.timeIntervalSince1970
+            if son.speed >= 0 { p["vel"] = son.speed * 3.6 } else { p["vel"] = NSNull() }
+            if let v = try? JSONSerialization.data(withJSONObject: p), let j = String(data: v, encoding: .utf8) {
+                web.evaluateJavaScript("window.kayakKonum && window.kayakKonum(\(j))", completionHandler: nil)
+            }
+        }
         if takip == "kayit" && mod == 2 {
             for l in locations where l.horizontalAccuracy >= 0 && l.horizontalAccuracy < 50 { toplu.append(nokta(l)) }
             if toplu.count > 3000 { toplu.removeFirst(toplu.count - 3000) }

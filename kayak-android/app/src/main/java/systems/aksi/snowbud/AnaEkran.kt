@@ -105,12 +105,13 @@ class AnaEkran : Activity() {
     override fun onResume() {
         super.onResume()
         web.onResume()
+        Kopru.gorunur = true
         Kopru.durumGonder()
         if (Ayar.kimlikVar) KonumServisi.guncelle(this)
         guncellemeBak()
     }
 
-    override fun onPause() { web.onPause(); super.onPause() }
+    override fun onPause() { Kopru.gorunur = false; web.onPause(); super.onPause() }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() { if (web.canGoBack()) web.goBack() else moveTaskToBack(true) }
