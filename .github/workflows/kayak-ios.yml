@@ -131,7 +131,10 @@ jobs:
         run: |
           set -e
           echo "$P12" | tr -d ' \r\n' | base64 -D > c.p12
-          echo "${PROFIL_TF:-$PROFIL}" | tr -d ' \r\n' | base64 -D > tf.mobileprovision
+          # Güncel App Store profilini Apple'dan indir (profil yenilenince gizliyi değiştirmeye gerek kalmaz); olmazsa gizliden.
+          if ! node ../.github/betikler/asc-profil.mjs "Snowbud TF" tf.mobileprovision; then
+            echo "${PROFIL_TF:-$PROFIL}" | tr -d ' \r\n' | base64 -D > tf.mobileprovision
+          fi
           KC="$RUNNER_TEMP/tf.keychain-db"
           security create-keychain -p gecici "$KC"
           security set-keychain-settings "$KC"
