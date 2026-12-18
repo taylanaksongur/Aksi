@@ -222,7 +222,7 @@ export class KayakDeposu {
     if (yol === '/bildirim' && m === 'POST') {
       const { e } = await this.govde(istek);
       const k = this.kuyruk[await sha256(String(e || ''))];
-      return this.json(200, k || { baslik: 'Aksi Kayak', metin: 'Yeni bildirim' });
+      return this.json(200, k || { baslik: 'Snowbud', metin: 'Yeni bildirim' });
     }
     if (this.grup && (yol === '/udid' || yol === '/udid/al' || yol === '/y/udid')) throw new Hata(404, 'Bulunamadı');
     if (yol === '/udid' && m === 'GET') return this.udidProfili(url);
@@ -295,6 +295,11 @@ export class KayakDeposu {
       const o = this.olaylar.find((x) => x.id === id);
       if (o && o.kimden === ben.id) { this.olaylar = this.olaylar.filter((x) => x.id !== id); await this.state.storage.put('olaylar', this.olaylar); }
       return this.json(200, { ok: true });
+    }
+    if (yol === '/bildirim-test' && m === 'POST') {
+      if (!(ben.push || []).length) throw new Hata(400, 'Bu telefonda bildirim kaydı yok. Önce Bildirimler\'e dokun.');
+      await this.gonder([...ben.push], { baslik: '🔔 Snowbud', metin: 'Test bildirimi: bildirimler çalışıyor ✓', etiket: 'test', url: '/snowboard/' });
+      return this.json(200, { ok: true, cihaz: ben.push.length });
     }
     if (yol === '/push' && m === 'POST') {
       const { sub } = await this.govde(istek);
@@ -532,12 +537,14 @@ export class KayakDeposu {
     await this.state.storage.put('mesajlar', this.mesajlar);
   }
 
-  // Herkese tek bildirim etiketi: yeni mesaj eskisinin üzerine yazılır. Kişi başına en yeni abonelik.
+  // Herkese tek bildirim etiketi: yeni mesaj eskisinin üzerine yazılır. Kişinin tüm cihazlarına + yönetici aboneliklerine.
   async sohbetBildir(ben, metin) {
     const uclar = [];
-    for (const k of this.kisiler.values()) if (k.durum === 'onayli' && k.id !== ben.id && (k.push || [])[0]) uclar.push(k.push[0]);
+    for (const k of this.kisiler.values()) if (k.durum === 'onayli' && k.id !== ben.id) uclar.push(...(k.push || []).slice(0, 2)); // istek başına 50 alt istek sınırı: kişi başı en yeni 2 cihaz
+    const kendi = new Set(ben.push || []);
+    for (const e of this.yPush) if (!kendi.has(e)) uclar.push(e);
     const ileti = { baslik: '💬 ' + ben.ad, metin, etiket: 'sohbet', url: '/snowboard/#sohbet' };
-    await this.gonder(uclar, ileti);
+    await this.gonder([...new Set(uclar)], ileti);
     await this.uygulamaKuyrugu(ben.id, ileti);
   }
 

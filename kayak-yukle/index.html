@@ -5,74 +5,83 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0f1430">
-<title>Kayak uygulamasını yükle</title>
+<title>Snowbud'u yükle</title>
 <link rel="apple-touch-icon" href="/snowboard/apple-touch-icon.png">
 <style>
-:root{--zemin:#0f1430;--p1:#181f45;--p2:#20295a;--cizgi:#2c3670;--vurgu:#4a63ff;--iyi:#36d39a;--sari:#ffbf5e;--tehlike:#ff6b81;--yazi:#e8ecff;--soluk:#9aa3d6}
+:root{--zemin:#0f1430;--p1:#181f45;--p2:#20295a;--cizgi:#2c3670;--vurgu:#4a63ff;--iyi:#36d39a;--sari:#ffbf5e;--tehlike:#ff6b81;--yazi:#e8ecff;--soluk:#9aa3d6;--mavi:#4fc3ff}
 *{box-sizing:border-box}
 body{margin:0;background:var(--zemin);color:var(--yazi);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:calc(env(safe-area-inset-top) + 20px) 18px calc(env(safe-area-inset-bottom) + 30px)}
 .kutu{max-width:460px;margin:0 auto}
-h1{font-size:26px;margin:10px 0 4px}
+.bas{display:flex;align-items:center;gap:16px}
+h1{font-size:28px;margin:0}
+h2{font-size:19px;margin:0 0 6px}
 .alt{color:var(--soluk);font-size:14px}
 .kart{background:var(--p1);border:1px solid var(--cizgi);border-radius:16px;padding:16px;margin:14px 0}
-.dugme{display:flex;align-items:center;justify-content:center;gap:8px;min-height:56px;border-radius:16px;background:var(--vurgu);color:#fff;font-weight:700;font-size:18px;text-decoration:none;border:0;width:100%}
+.kart.sen{border-color:var(--vurgu)}
+.dugme{display:flex;align-items:center;justify-content:center;gap:8px;min-height:56px;border-radius:16px;background:var(--vurgu);color:#fff;font-weight:700;font-size:18px;text-decoration:none;border:0;width:100%;margin:10px 0 4px}
+.dugme.ikinci{background:var(--p2);color:var(--yazi);font-size:16px;min-height:48px}
 .dugme.pasif{background:var(--p2);color:var(--soluk);pointer-events:none}
 ol{padding-left:20px;margin:8px 0}
 li{margin:6px 0}
 b{color:#fff}
 .ikon{width:84px;height:84px;border-radius:20px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
 .uyari{border-color:var(--sari)}
-a{color:var(--mavi,#4fc3ff)}
+a{color:var(--mavi)}
 </style>
 </head>
 <body>
 <div class="kutu">
- <img class="ikon" src="/snowboard/icon-192.png" alt="">
- <h1>Kayak uygulaması</h1>
- <p class="alt">Sarıkamış grubu: telefon cebindeyken de herkes birbirini haritada görür. OwnTracks gerekmez.</p>
+ <div class="bas"><img class="ikon" src="/snowboard/icon-192.png" alt=""><div><h1>Snowbud</h1><p class="alt" style="margin:2px 0 0">Kayak grubunu haritada gör, telefon cebindeyken de.</p></div></div>
 
- <div class="kart">
-  <a class="dugme pasif" id="yukle" href="#">Yükleniyor…</a>
-  <p class="alt" id="bilgi" style="margin:10px 0 0"></p>
- </div>
-
- <div class="kart" id="ios-degil" hidden>
-  <b>Bu sayfa iPhone içindir.</b>
-  <p class="alt">Android'de <a href="/snowboard/">aksi.systems/snowboard</a> sayfasını açıp OwnTracks ile katıl.</p>
- </div>
-
- <div class="kart">
-  <b>Kurulum</b>
+ <div class="kart" id="ios">
+  <h2>iPhone</h2>
   <ol class="alt">
-   <li>Bu sayfayı <b>Safari</b>'de aç ve <b>Yükle</b>'ye dokun, “Yükle”yi onayla. Uygulama ana ekrana iner.</li>
-   <li>İlk açılışta “Geliştirici Modu gerekli” derse: <b>Ayarlar → Gizlilik ve Güvenlik → Geliştirici Modu</b>'nu aç, telefon yeniden başlar.</li>
-   <li>“Güvenilmeyen geliştirici” derse: <b>Ayarlar → Genel → VPN ve Aygıt Yönetimi</b> → sertifikaya <b>Güven</b>.</li>
-   <li>Kayak'ı aç, adını yaz. Konum izninde önce “Kullanırken”, sonra <b>“Her Zaman”</b>; bildirimlere de izin ver.</li>
+   <li>Grup yöneticisinden gelen <b>App Store Connect daveti</b>ni e-postandan kabul et.</li>
+   <li>App Store'dan <b>TestFlight</b> uygulamasını kur.</li>
+   <li>TestFlight'ı aç, <b>Snowbud</b>'un yanındaki <b>Yükle</b>'ye dokun.</li>
+   <li>Snowbud'u aç, grup koduyla katıl. Konum izninde <b>“Her Zaman”</b>ı seç, bildirimlere izin ver.</li>
   </ol>
+  <a class="dugme" href="https://apps.apple.com/app/testflight/id899247664">TestFlight'ı indir</a>
+  <p class="alt" style="margin:8px 0 0">Davet e-postası gelmediyse grup yöneticisine Apple hesabının e-postasını yaz.</p>
+ </div>
+
+ <div class="kart" id="android">
+  <h2>Android</h2>
+  <a class="dugme pasif" id="apk" href="#">Hazırlanıyor…</a>
+  <p class="alt" id="apk-bilgi" style="margin:4px 0 0"></p>
+  <ol class="alt">
+   <li><b>İndir</b>'e dokun, dosya inince aç.</li>
+   <li>“Bu kaynaktan yüklemeye izin ver” derse: <b>Ayarlar</b>'a dokun, izni aç, geri dön.</li>
+   <li><b>Yükle</b>'ye dokun. Snowbud'u aç, grup koduyla katıl; konumda <b>“Her zaman izin ver”</b>i seç.</li>
+  </ol>
+  <p class="alt" style="margin:8px 0 0">Yeni sürüm çıkınca uygulama içinde “Güncelleme var” uyarısı çıkar; buradan yeniden indirip üzerine kurarsın.</p>
  </div>
 
  <div class="kart uyari">
-  <b>Yüklenmiyorsa</b>
-  <p class="alt">Telefonun bu sertifikaya kayıtlı olmayabilir. Taylan'a yaz; o zamana kadar <a href="/snowboard/">web sayfası + OwnTracks</a> ile aynı haritada görünürsün.</p>
+  <b>Uygulamayı kuramıyorsan</b>
+  <p class="alt">Şimdilik <a href="/snowboard/">aksi.systems/snowboard</a> sayfasından katılabilirsin; aynı haritada görünürsün.</p>
  </div>
 </div>
 <script>
 (async () => {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  document.getElementById('ios-degil').hidden = ios;
-  const d = document.getElementById('yukle'), b = document.getElementById('bilgi');
+  const android = /Android/.test(navigator.userAgent);
+  // Kullanıcının telefonuna uyan kartı öne al.
+  const k = document.querySelector('.kutu'), ilk = k.children[1];
+  if (android) { k.insertBefore(document.getElementById('android'), ilk); document.getElementById('android').classList.add('sen'); }
+  else if (ios) document.getElementById('ios').classList.add('sen');
+  const d = document.getElementById('apk'), b = document.getElementById('apk-bilgi');
   try {
     const c = await fetch('surum.json?' + Date.now(), { cache: 'no-store' });
     if (!c.ok) throw 0;
     const s = await c.json();
-    const manifest = location.origin + location.pathname.replace(/[^/]*$/, '') + 'manifest.plist?v=' + encodeURIComponent(s.surum);
-    d.href = 'itms-services://?action=download-manifest&url=' + encodeURIComponent(manifest);
-    d.classList.remove('pasif'); d.textContent = '⬇︎ Kayak ' + s.surum + ' — Yükle';
-    const bitis = s.bitis ? new Date(s.bitis) : null;
-    b.textContent = 'Güncellendi: ' + new Date(s.tarih).toLocaleString('tr') + (bitis && !isNaN(bitis) ? ' · Sertifika bitişi: ' + bitis.toLocaleDateString('tr') : '');
+    if (!s.android || !s.android.dosya) throw 0;
+    d.href = s.android.dosya + '?v=' + encodeURIComponent(s.android.surum);
+    d.classList.remove('pasif'); d.textContent = '⬇︎ Snowbud ' + s.android.surum + ' indir';
+    if (s.android.tarih) b.textContent = 'Güncellendi: ' + new Date(s.android.tarih).toLocaleString('tr');
   } catch {
-    d.textContent = 'Henüz imzalı sürüm yok';
-    b.textContent = 'Sertifika eklenince burada Yükle düğmesi çıkar.';
+    d.textContent = 'Android sürümü yakında';
+    b.textContent = 'Hazır olunca burada İndir düğmesi çıkar.';
   }
 })();
 </script>
