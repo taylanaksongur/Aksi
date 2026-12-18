@@ -32,19 +32,14 @@ a{color:var(--mavi,#4fc3ff)}
  <p class="alt">Kayak grubu: telefon cebindeyken de herkes birbirini haritada görür. iPhone ve Android.</p>
 
  <div class="kart ios">
-  <b>iPhone</b>
-  <a class="dugme pasif" id="yukle" href="#">Yükleniyor…</a>
-  <p class="alt" id="bilgi" style="margin:10px 0 0"></p>
- </div>
-
- <div class="kart ios">
-  <b>iPhone kurulumu</b>
+  <b>iPhone (TestFlight)</b>
   <ol class="alt">
-   <li>Bu sayfayı <b>Safari</b>'de aç ve <b>Yükle</b>'ye dokun, “Yükle”yi onayla. Uygulama ana ekrana iner.</li>
-   <li>İlk açılışta “Geliştirici Modu gerekli” derse: <b>Ayarlar → Gizlilik ve Güvenlik → Geliştirici Modu</b>'nu aç, telefon yeniden başlar.</li>
-   <li>“Güvenilmeyen geliştirici” derse: <b>Ayarlar → Genel → VPN ve Aygıt Yönetimi</b> → sertifikaya <b>Güven</b>.</li>
+   <li>Grup yöneticisinden gelen <b>App Store Connect daveti</b>ni e-postandan kabul et.</li>
+   <li>App Store'dan <b>TestFlight</b> uygulamasını kur.</li>
+   <li>TestFlight'ı aç, <b>Snowbud</b>'un yanındaki <b>Yükle</b>'ye dokun. Yeni sürümler de buradan gelir.</li>
    <li>Snowbud'u aç, adını yaz. Konum izninde önce “Kullanırken”, sonra <b>“Her Zaman”</b>; bildirimlere de izin ver.</li>
   </ol>
+  <a class="dugme" href="https://apps.apple.com/app/testflight/id899247664">TestFlight'ı indir</a>
  </div>
 
  <div class="kart" id="android">
@@ -61,8 +56,8 @@ a{color:var(--mavi,#4fc3ff)}
  </div>
 
  <div class="kart uyari ios">
-  <b>Yüklenmiyorsa</b>
-  <p class="alt">Telefonun bu sertifikaya kayıtlı olmayabilir. Taylan'a yaz; o zamana kadar <a href="/snowboard/">web sayfası + OwnTracks</a> ile aynı haritada görünürsün.</p>
+  <b>Davet gelmediyse</b>
+  <p class="alt">Taylan'a iPhone'unda kullandığın Apple hesabının e-postasını yaz. O zamana kadar <a href="/snowboard/">aksi.systems/snowboard</a> sayfasından katılabilirsin.</p>
  </div>
 </div>
 <script>
@@ -81,20 +76,6 @@ a{color:var(--mavi,#4fc3ff)}
       b.textContent = 'Güncellendi: ' + new Date(s.tarih).toLocaleString('tr');
     } catch { d.textContent = 'Android sürümü hazırlanıyor'; b.textContent = 'Hazır olunca burada İndir düğmesi çıkar.'; }
   })();
-  const d = document.getElementById('yukle'), b = document.getElementById('bilgi');
-  try {
-    const c = await fetch('surum.json?' + Date.now(), { cache: 'no-store' });
-    if (!c.ok) throw 0;
-    const s = await c.json();
-    const manifest = location.origin + location.pathname.replace(/[^/]*$/, '') + 'manifest.plist?v=' + encodeURIComponent(s.surum);
-    d.href = 'itms-services://?action=download-manifest&url=' + encodeURIComponent(manifest);
-    d.classList.remove('pasif'); d.textContent = '⬇︎ Snowbud ' + s.surum + ' — Yükle';
-    const bitis = s.bitis ? new Date(s.bitis) : null;
-    b.textContent = 'Güncellendi: ' + new Date(s.tarih).toLocaleString('tr') + (bitis && !isNaN(bitis) ? ' · Sertifika bitişi: ' + bitis.toLocaleDateString('tr') : '');
-  } catch {
-    d.textContent = 'Henüz imzalı sürüm yok';
-    b.textContent = 'Sertifika eklenince burada Yükle düğmesi çıkar.';
-  }
 })();
 </script>
 </body>
