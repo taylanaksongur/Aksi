@@ -29,20 +29,16 @@ a{color:var(--mavi,#4fc3ff)}
 <div class="kutu">
  <img class="ikon" src="/snowboard/icon-192.png" alt="">
  <h1>Snowbud</h1>
- <p class="alt">Sarıkamış grubu: telefon cebindeyken de herkes birbirini haritada görür. OwnTracks gerekmez.</p>
+ <p class="alt">Kayak grubu: telefon cebindeyken de herkes birbirini haritada görür. iPhone ve Android.</p>
 
- <div class="kart">
+ <div class="kart ios">
+  <b>iPhone</b>
   <a class="dugme pasif" id="yukle" href="#">Yükleniyor…</a>
   <p class="alt" id="bilgi" style="margin:10px 0 0"></p>
  </div>
 
- <div class="kart" id="ios-degil" hidden>
-  <b>Bu sayfa iPhone içindir.</b>
-  <p class="alt">Android'de <a href="/snowboard/">aksi.systems/snowboard</a> sayfasını açıp OwnTracks ile katıl.</p>
- </div>
-
- <div class="kart">
-  <b>Kurulum</b>
+ <div class="kart ios">
+  <b>iPhone kurulumu</b>
   <ol class="alt">
    <li>Bu sayfayı <b>Safari</b>'de aç ve <b>Yükle</b>'ye dokun, “Yükle”yi onayla. Uygulama ana ekrana iner.</li>
    <li>İlk açılışta “Geliştirici Modu gerekli” derse: <b>Ayarlar → Gizlilik ve Güvenlik → Geliştirici Modu</b>'nu aç, telefon yeniden başlar.</li>
@@ -51,7 +47,19 @@ a{color:var(--mavi,#4fc3ff)}
   </ol>
  </div>
 
- <div class="kart uyari">
+ <div class="kart" id="android">
+  <b>Android</b>
+  <a class="dugme pasif" id="apk" href="#">Yükleniyor…</a>
+  <p class="alt" id="apk-bilgi" style="margin:10px 0 0"></p>
+  <ol class="alt">
+   <li><b>İndir</b>'e dokun; dosya inince bildirimden ya da İndirilenler'den aç.</li>
+   <li>“Bu kaynaktan yüklemeye izin ver” derse: <b>Ayarlar</b>'a dokun, izni aç, geri dön.</li>
+   <li><b>Yükle</b>'ye dokun. Snowbud'u aç, adını yaz; konumda önce “Uygulamayı kullanırken”, sonra <b>“Her zaman izin ver”</b>; bildirimlere de izin ver.</li>
+   <li>Yeni sürüm çıkınca uygulama “Güncelleme var” der; İndir'e dokunup aynı şekilde üzerine kur.</li>
+  </ol>
+ </div>
+
+ <div class="kart uyari ios">
   <b>Yüklenmiyorsa</b>
   <p class="alt">Telefonun bu sertifikaya kayıtlı olmayabilir. Taylan'a yaz; o zamana kadar <a href="/snowboard/">web sayfası + OwnTracks</a> ile aynı haritada görünürsün.</p>
  </div>
@@ -59,7 +67,19 @@ a{color:var(--mavi,#4fc3ff)}
 <script>
 (async () => {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  document.getElementById('ios-degil').hidden = ios;
+  // Android telefonda iPhone bölümleri gizlenir.
+  if (/Android/.test(navigator.userAgent)) document.querySelectorAll('.ios').forEach((e) => e.hidden = true);
+  (async () => {
+    const d = document.getElementById('apk'), b = document.getElementById('apk-bilgi');
+    try {
+      const c = await fetch('android.json?' + Date.now(), { cache: 'no-store' });
+      if (!c.ok) throw 0;
+      const s = await c.json();
+      d.href = s.dosya + '?v=' + encodeURIComponent(s.kod); d.setAttribute('download', 'Snowbud.apk');
+      d.classList.remove('pasif'); d.textContent = '⬇︎ Snowbud ' + s.surum + ' — İndir';
+      b.textContent = 'Güncellendi: ' + new Date(s.tarih).toLocaleString('tr');
+    } catch { d.textContent = 'Android sürümü hazırlanıyor'; b.textContent = 'Hazır olunca burada İndir düğmesi çıkar.'; }
+  })();
   const d = document.getElementById('yukle'), b = document.getElementById('bilgi');
   try {
     const c = await fetch('surum.json?' + Date.now(), { cache: 'no-store' });

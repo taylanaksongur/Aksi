@@ -1,4 +1,4 @@
-name: Kayak iOS (IPA, varsa imzalı)
+name: Snowbud (iOS + Android, aynı sürüm)
 # kayak-ios/ değişince macOS'ta derler. İmzasız Kayak.ipa eser olarak yüklenir.
 # Sertifika gizlileri varsa (KAYAK_P12, KAYAK_P12_SIFRE, KAYAK_PROFIL; base64 — aksi.systems/Aksi/kayak-yukle/sertifika.html ile hazırlanır)
 # Apple codesign ile imzalanır ve kayak-yukle/ klasörüne (Kayak.ipa + manifest.plist + surum.json) yazılır:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['kayak-ios/**', '.github/workflows/kayak-ios.yml']
+    paths: ['kayak-ios/**', 'kayak-android/**', '.github/workflows/kayak-ios.yml']
 permissions:
   contents: write
 concurrency: kayak-ios
@@ -161,3 +161,56 @@ jobs:
       - name: Sertifika yoksa
         if: env.P12 == '' || env.PROFIL == ''
         run: echo "::notice::Sertifika gizlileri yok; yalnız imzasız IPA üretildi (KAYAK_P12, KAYAK_P12_SIFRE, KAYAK_PROFIL)."
+  # Android: aynı çalıştırma numarasıyla (1.0.N) derlenir; imzalı APK yükleme sayfasına konur (kayak-yukle/Snowbud.apk + android.json).
+  android:
+    runs-on: ubuntu-latest
+    env:
+      ANAHTAR: ${{ secrets.SNOWBUD_ANDROID_ANAHTAR }}
+      SNOWBUD_SIFRE: ${{ secrets.SNOWBUD_ANDROID_SIFRE }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Derle
+        working-directory: kayak-android
+        run: |
+          set -e
+          if [ -n "$ANAHTAR" ] && [ -n "$SNOWBUD_SIFRE" ]; then
+            echo "$ANAHTAR" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/snowbud.p12"
+            export SNOWBUD_KEYSTORE="$RUNNER_TEMP/snowbud.p12"
+          fi
+          gradle assembleRelease -PsurumKod=$GITHUB_RUN_NUMBER --no-daemon -q
+          ls app/build/outputs/apk/release/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Snowbud-apk
+          path: kayak-android/app/build/outputs/apk/release/*.apk
+      - name: Yükleme sayfasına koy
+        if: env.ANAHTAR != '' && env.SNOWBUD_SIFRE != ''
+        run: |
+          set -e
+          APK=kayak-android/app/build/outputs/apk/release/app-release.apk
+          test -f "$APK"
+          cp "$APK" "$RUNNER_TEMP/Snowbud.apk"
+          printf '{"surum":"1.0.%s","kod":%s,"tarih":"%s","dosya":"Snowbud.apk"}\n' "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_NUMBER" "$(date -u +%Y-%m-%dT%H:%MZ)" > "$RUNNER_TEMP/android.json"
+          git config user.name "aksi-snowbud-android"; git config user.email "actions@users.noreply.github.com"
+          for i in 1 2 3 4 5; do
+            git fetch -q --depth=5 origin main && git reset -q --hard origin/main
+            ESKI=$(grep -o '"kod":[0-9]*' kayak-yukle/android.json 2>/dev/null | grep -o '[0-9]*$' || true)
+            if [ -n "$ESKI" ] && [ "$ESKI" -ge "$GITHUB_RUN_NUMBER" ]; then echo "Daha yeni Android sürümü ($ESKI) zaten yayında."; exit 0; fi
+            cp "$RUNNER_TEMP/Snowbud.apk" "$RUNNER_TEMP/android.json" kayak-yukle/
+            git add -f kayak-yukle/Snowbud.apk kayak-yukle/android.json
+            git commit -qm "Snowbud Android: sürüm 1.0.$GITHUB_RUN_NUMBER" || exit 0
+            git push -q origin HEAD:main && break
+            sleep 5
+          done
+      - name: Anahtar yoksa
+        if: env.ANAHTAR == '' || env.SNOWBUD_SIFRE == ''
+        run: echo "::notice::Android imza anahtarı gizlileri yok (SNOWBUD_ANDROID_ANAHTAR, SNOWBUD_ANDROID_SIFRE); yalnız imzasız APK eser olarak üretildi."
