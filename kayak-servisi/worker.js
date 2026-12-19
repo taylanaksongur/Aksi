@@ -486,13 +486,13 @@ export class KayakDeposu {
     const d = trDakika(simdi), a = saatDakika(this.ayar.acilis), b = saatDakika(this.ayar.kapanis);
     return a != null && b != null && d >= a && d < b ? 2 : 1;
   }
-  // Takip modu (kişi seçer): "kayit" kayarken sık nokta (uygulama telefonda toplar, 30 sn'de bir toplu yollar),
+  // Takip modu (kişi seçer): "kayit" kayarken sık nokta (uygulama telefonda toplar, 15 sn'de bir toplu yollar),
   // "guvenli" seyrek nokta (yalnız nerede olduğunu bulmak için), "gizli" GPS kapalı.
   takipModu(k) { return k && k.gizli ? 'gizli' : (k && k.takip === 'kayit' ? 'kayit' : 'guvenli'); }
   otAyar(simdi, k, uygulama) {
     const mod = this.istenenMod(simdi, k), t = this.takipModu(k);
     if (t === 'kayit' && mod === 2 && this.sayac.n <= KOTA_SIGORTA) {
-      const a = uygulama ? { monitoring: 2, locatorInterval: 30, locatorDisplacement: 5 } : { monitoring: 2, locatorInterval: 15, locatorDisplacement: 15 };
+      const a = uygulama ? { monitoring: 2, locatorInterval: 15, locatorDisplacement: 5 } : { monitoring: 2, locatorInterval: 15, locatorDisplacement: 15 };
       return uygulama ? { ...a, kayakTakip: 'kayit' } : a;
     }
     const a = { monitoring: mod, locatorInterval: Math.max(this.ayar.aralik, 60), locatorDisplacement: Math.max(this.ayar.mesafe, 100) };
@@ -580,9 +580,9 @@ export class KayakDeposu {
     const kisiler = [];
     for (const k of this.kisiler.values()) {
       if (k.durum !== 'onayli' || (k.gizli && k.id !== ben.id)) continue;
-      let t0 = 0; // kayıt modundaki sık noktalar haritaya 20 sn'de bir seyreltilir
+      let t0 = 0; // kayıt modundaki sık noktalar haritaya 15 sn'de bir seyreltilir
       const sure = sabit || (this.takipModu(k) === 'kayit' ? 900000 : IZ_SURE);
-      kisiler.push({ id: k.id, ad: k.ad, renk: k.renk, tid: k.tid, yonetici: !!k.yonetici, gizli: !!k.gizli, takip: this.takipModu(k), son: k.son, tl: k.telsiz && k.telsiz.length ? k.telsiz : undefined, izDk: sure / 60000, iz: (k.iz || []).filter((p) => simdi - p[2] < sure && (p[2] - t0 >= 20000 ? (t0 = p[2], true) : false)) });
+      kisiler.push({ id: k.id, ad: k.ad, renk: k.renk, tid: k.tid, yonetici: !!k.yonetici, gizli: !!k.gizli, takip: this.takipModu(k), son: k.son, tl: k.telsiz && k.telsiz.length ? k.telsiz : undefined, izDk: sure / 60000, iz: (k.iz || []).filter((p) => simdi - p[2] < sure && (p[2] - t0 >= 15000 ? (t0 = p[2], true) : false)) });
     }
     this.olaylar = this.olaylar.filter((o) => simdi - o.zaman < 3 * 3600000);
     this.mesajlar = this.mesajlar.filter((x) => simdi - x.zaman < 24 * 3600000);
