@@ -18,6 +18,12 @@ struct KayakApp: App {
     var body: some Scene {
         WindowGroup {
             WebSayfa()
+                // Davet linki (Universal Link): aksi.systems/snowboard… uygulamada açılır.
+                .onOpenURL { u in
+                    guard u.scheme == "https", u.host == "aksi.systems", u.path.hasPrefix("/snowboard") else { return }
+                    Kopru.shared.sonYukleme = Date()
+                    Kopru.shared.web?.load(URLRequest(url: u))
+                }
                 .ignoresSafeArea()
                 .background(Color(red: 15 / 255, green: 20 / 255, blue: 48 / 255))
                 .preferredColorScheme(.dark)

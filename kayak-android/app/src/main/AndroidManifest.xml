@@ -31,6 +31,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Davet linki (aksi.systems/snowboard/?g=KOD) doğrudan uygulamada açılır (App Links). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="aksi.systems" android:pathPrefix="/snowboard" />
+            </intent-filter>
         </activity>
         <service
             android:name=".KonumServisi"

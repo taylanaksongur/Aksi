@@ -145,6 +145,11 @@ jobs:
           security cms -D -i tf.mobileprovision > tf.plist
           if /usr/libexec/PlistBuddy -c 'Print :ProvisionedDevices' tf.plist >/dev/null 2>&1; then echo "::notice::App Store profili yok (KAYAK_PROFIL_TF); TestFlight atlandı."; security delete-keychain "$KC"; exit 0; fi
           /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' tf.plist > tf-ent.plist
+          # Universal Links: profil "*" verir; imzada gerçek alan adı olmalı.
+          if /usr/libexec/PlistBuddy -c 'Print :com.apple.developer.associated-domains' tf-ent.plist >/dev/null 2>&1; then
+            /usr/libexec/PlistBuddy -c 'Delete :com.apple.developer.associated-domains' tf-ent.plist
+            /usr/libexec/PlistBuddy -c 'Add :com.apple.developer.associated-domains array' -c 'Add :com.apple.developer.associated-domains:0 string applinks:aksi.systems' tf-ent.plist
+          else echo "::warning::Profilde Associated Domains yok; davet linki uygulamada açılmaz."; fi
           TEAM=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' tf.plist)
           APPID=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' tf.plist)
           BID="${APPID#$TEAM.}"

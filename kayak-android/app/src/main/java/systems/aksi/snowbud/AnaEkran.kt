@@ -87,13 +87,22 @@ class AnaEkran : Activity() {
                 return try { startActivityForResult(p.createIntent(), DOSYA); true } catch (_: Exception) { dosyaGeri = null; false }
             }
         }
-        if (b != null) web.restoreState(b) else web.loadUrl(SAYFA)
+        val link = linkAdresi(intent)
+        if (link != null) web.loadUrl(link) else if (b != null) web.restoreState(b) else web.loadUrl(SAYFA)
         if (Ayar.kimlikVar) { konumIzniIste(); KonumServisi.guncelle(this) }
     }
 
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); web.saveState(o) }
 
-    override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); bildirimdenAc(i) }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); linkAdresi(i)?.let { web.loadUrl(it) }; bildirimdenAc(i) }
+
+    // Davet/aktarım linki: yalnız https://aksi.systems/snowboard… adresleri uygulamada açılır.
+    private fun linkAdresi(i: Intent?): String? {
+        val u = i?.data ?: return null
+        if (i.action != Intent.ACTION_VIEW || u.scheme != "https" || u.host != "aksi.systems" || !(u.path ?: "").startsWith("/snowboard")) return null
+        i.data = null
+        return u.toString()
+    }
 
     // Sohbet bildirimine dokununca sohbet açılır.
     private fun bildirimdenAc(i: Intent?) {
