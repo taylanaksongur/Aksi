@@ -22,7 +22,7 @@ struct KayakApp: App {
                 .onOpenURL { u in
                     guard u.scheme == "https", u.host == "aksi.systems", u.path.hasPrefix("/snowboard") else { return }
                     Kopru.shared.sonYukleme = Date()
-                    Kopru.shared.web?.load(URLRequest(url: u))
+                    if let w = Kopru.shared.web { w.load(URLRequest(url: u)) } else { Kopru.shared.bekleyenLink = u }
                 }
                 .ignoresSafeArea()
                 .background(Color(red: 15 / 255, green: 20 / 255, blue: 48 / 255))
@@ -76,7 +76,8 @@ struct WebSayfa: UIViewRepresentable {
         w.scrollView.bounces = false
         if #available(iOS 16.4, *) { w.isInspectable = true }
         // Sayfa her açılışta sunucudan doğrulanır (GitHub Pages 10 dk önbellek veriyor).
-        w.load(URLRequest(url: SAYFA, cachePolicy: .reloadRevalidatingCacheData))
+        w.load(URLRequest(url: context.coordinator.bekleyenLink ?? SAYFA, cachePolicy: .reloadRevalidatingCacheData))
+        context.coordinator.bekleyenLink = nil
         NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak w] _ in
             // Uzun süre arka planda kaldıysa (ör. 20 dk+) güncel sürümü yükle.
             if Date().timeIntervalSince(Kopru.shared.sonYukleme) > 1200 { Kopru.shared.sonYukleme = Date(); w?.load(URLRequest(url: w?.url ?? SAYFA, cachePolicy: .reloadRevalidatingCacheData)) }
@@ -91,6 +92,7 @@ struct WebSayfa: UIViewRepresentable {
 final class Kopru: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     static let shared = Kopru()
     weak var web: WKWebView?
+    var bekleyenLink: URL?   // sayfa kurulmadan gelen davet linki
     var sonYukleme = Date()
 
     // Sayfadan gelen iletiler: window.webkit.messageHandlers.kayak.postMessage({ tur: ... })
