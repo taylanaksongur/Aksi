@@ -549,8 +549,16 @@ export class KayakDeposu {
     // Gecikmeli gelen (kuyruktan) nokta yalnız ize eklenir, son konumu geri almaz.
     if (!ben.son || yeni.tst >= ben.son.tst) ben.son = yeni;
     // 4. alan 1: nokta Güvenli (seyrek) modda geldi — haritada kesikli çizilir.
-    const nokta = [yeni.lat, yeni.lon, yeni.tst]; if (this.takipModu(ben) === 'guvenli') nokta.push(1);
-    ben.iz = [...(ben.iz || []), nokta].filter((p) => simdi - p[2] < IZ_SURE).sort((a, b) => a[2] - b[2]).slice(-400);
+    // Gizliyken ize nokta eklenmez (gizliden çıkınca geriye dönük görünmesin).
+    // İz kaydederken 15 sn'de bir noktaya seyreltilir: 60 dk ≈ 240 nokta, 400 sınırına sığar.
+    // Noktanın sıklığı gerçek ayara göre işaretlenir: hızlı gönderim (≤15 sn) değilse seyrek → kesikli.
+    if (!ben.gizli) {
+      const oa = this.otAyar(simdi, ben, !!ben.uygulama);
+      const nokta = [yeni.lat, yeni.lon, yeni.tst]; if (!(oa.monitoring === 2 && oa.locatorInterval <= 15)) nokta.push(1);
+      let t0 = -Infinity;
+      ben.iz = [...(ben.iz || []), nokta].filter((p) => simdi - p[2] < IZ_SURE).sort((a, b) => a[2] - b[2])
+        .filter((p) => (p[2] - t0 >= 15000 ? (t0 = p[2], true) : false)).slice(-400);
+    }
     if (!toplu) await this.kaydet(ben);
     if (yeni.acc == null || yeni.acc <= 60) await this.gunEkle(ben.id, [Math.round(yeni.tst / 1000), yeni.lat, yeni.lon, yeni.alt ?? null, yeni.vel ?? null], simdi, toplu);
   }
