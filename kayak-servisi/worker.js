@@ -177,7 +177,9 @@ export class KayakDeposu {
     for (const w of this.state.getWebSockets(ben.id)) { try { w.close(4000, 'yeni bağlantı'); } catch { } }
     const [istemci, sunucu] = Object.values(new WebSocketPair());
     this.state.acceptWebSocket(sunucu, [ben.id]);
-    sunucu.serializeAttachment({ id: ben.id, ad: ben.ad, renk: ben.renk, tid: ben.tid, liste: telsizListe(url.searchParams.get('liste')) });
+    const liste = telsizListe(url.searchParams.get('liste'));
+    sunucu.serializeAttachment({ id: ben.id, ad: ben.ad, renk: ben.renk, tid: ben.tid, liste });
+    if (String(ben.telsiz || []) !== String(liste)) { ben.telsiz = liste; await this.kaydet(ben); }
     setTimeout(() => this.telsizKanal(), 50);
     return new Response(null, { status: 101, webSocket: istemci });
   }
@@ -198,7 +200,10 @@ export class KayakDeposu {
       if (g.tur === 'basladi' || g.tur === 'birakti') this.telsizYay(JSON.stringify({ tur: g.tur, kimden: a.id, ad: a.ad, renk: a.renk }), ws);
       else if (g.tur === 'ses') { a.ses = { mime: String(g.mime || 'audio/mp4').slice(0, 40), sure: Math.min(+g.sure || 0, 20000) }; ws.serializeAttachment(a); }
       else if (g.tur === 'ping') ws.send('{"tur":"pong"}');
-      else if (g.tur === 'liste') { a.liste = telsizListe(g.kimler); ws.serializeAttachment(a); }
+      else if (g.tur === 'liste') {
+        a.liste = telsizListe(g.kimler); ws.serializeAttachment(a);
+        const k = this.kisiler.get(a.id); if (k) { k.telsiz = a.liste; await this.kaydet(k); }   // "seni seçti" işareti için
+      }
       return;
     }
     if (!a.ses || msg.byteLength > 400000) return;
@@ -572,7 +577,7 @@ export class KayakDeposu {
     for (const k of this.kisiler.values()) {
       if (k.durum !== 'onayli' || (k.gizli && k.id !== ben.id)) continue;
       let t0 = 0; // kayıt modundaki sık noktalar haritaya 20 sn'de bir seyreltilir
-      kisiler.push({ id: k.id, ad: k.ad, renk: k.renk, tid: k.tid, yonetici: !!k.yonetici, gizli: !!k.gizli, takip: this.takipModu(k), son: k.son, iz: (k.iz || []).filter((p) => simdi - p[2] < IZ_SURE && (p[2] - t0 >= 20000 ? (t0 = p[2], true) : false)) });
+      kisiler.push({ id: k.id, ad: k.ad, renk: k.renk, tid: k.tid, yonetici: !!k.yonetici, gizli: !!k.gizli, takip: this.takipModu(k), son: k.son, tl: k.telsiz && k.telsiz.length ? k.telsiz : undefined, iz: (k.iz || []).filter((p) => simdi - p[2] < IZ_SURE && (p[2] - t0 >= 20000 ? (t0 = p[2], true) : false)) });
     }
     this.olaylar = this.olaylar.filter((o) => simdi - o.zaman < 3 * 3600000);
     this.mesajlar = this.mesajlar.filter((x) => simdi - x.zaman < 24 * 3600000);
