@@ -22,7 +22,7 @@ const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replac
 const rastgele = (n) => crypto.getRandomValues(new Uint8Array(n));
 const hex = (b) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 const sha256 = async (s) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))));
-const telsizListe = (v) => (Array.isArray(v) ? v : String(v || '').split(',')).map((x) => String(x).slice(0, 40)).filter(Boolean).slice(0, 60);
+const telsizListe = (v) => (Array.isArray(v) ? v : String(v || '').split(',')).map((x) => String(x)).filter((x) => /^[0-9a-f]{12}$/.test(x)).slice(0, 60);
 const sayi = (v, min, max) => { const n = Number(v); return Number.isFinite(n) && n >= min && n <= max ? n : null; };
 const saatDakika = (s) => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
 // Türkiye yaz saati uygulamıyor: sabit UTC+3.
