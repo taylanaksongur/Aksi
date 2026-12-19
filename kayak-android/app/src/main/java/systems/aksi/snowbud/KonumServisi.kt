@@ -109,8 +109,8 @@ class KonumServisi : Service(), LocationListener {
         try { androidx.core.app.NotificationManagerCompat.from(this).notify(Bildirim.SERVIS_NO, Bildirim.servis(this, metin())) } catch (_: SecurityException) { }
         val kayit = Ayar.takip == "kayit" && Ayar.mod == 2
         val seyrek = Ayar.mod == 1
-        val sure = when { kayit -> 2000L; seyrek -> 300_000L; else -> (Ayar.aralik * 1000 / 2).toLong().coerceAtLeast(5000) }
-        val mesafe = when { kayit -> 5f; seyrek -> 200f; else -> Ayar.mesafe.toFloat() }
+        val sure = when { kayit -> 2000L; seyrek -> 300_000L; else -> 15_000L }   // Güvenli: ~15 sn / 50 m'de bir nokta, aralık dolunca toplu gider
+        val mesafe = when { kayit -> 5f; seyrek -> 200f; else -> minOf(Ayar.mesafe.toFloat(), 50f) }
         val saglayicilar = lm.allProviders
         try {
             if (Build.VERSION.SDK_INT >= 31 && saglayicilar.contains(LocationManager.FUSED_PROVIDER)) {
@@ -137,7 +137,8 @@ class KonumServisi : Service(), LocationListener {
         if (!l.hasAccuracy() || l.accuracy >= 150) return
         bekleyen = l; sonKonum = l
         Kopru.konum(l)
-        if (Ayar.takip == "kayit" && Ayar.mod == 2 && l.accuracy < 50) {
+        // Kayıt: hassas noktalar; Güvenli: orta doğruluklu noktalar. İkisi de biriktirilip toplu gider (iz kopmaz).
+        if (Ayar.mod == 2 && l.accuracy < (if (Ayar.takip == "kayit") 50f else 100f)) {
             toplu.add(nokta(l)); if (toplu.size > 3000) toplu.subList(0, toplu.size - 3000).clear()
         }
         if (Ayar.mod != 2 || System.currentTimeMillis() - sonGonderim >= Ayar.aralik * 1000) gonder()
@@ -188,7 +189,7 @@ class KonumServisi : Service(), LocationListener {
         gonderiliyor = true; bekleyen = null; sonGonderim = System.currentTimeMillis()
         val g: JSONObject
         var giden: List<JSONObject>? = null
-        if (Ayar.takip == "kayit" && Ayar.mod == 2 && toplu.isNotEmpty()) {
+        if (Ayar.mod == 2 && toplu.isNotEmpty()) {
             giden = ArrayList(toplu); toplu.clear()
             g = JSONObject().put("_type", "toplu").put("noktalar", JSONArray(giden))
         } else g = nokta(l).put("_type", "location")

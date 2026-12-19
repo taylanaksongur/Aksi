@@ -495,6 +495,11 @@ export class KayakDeposu {
       const a = uygulama ? { monitoring: 2, locatorInterval: 15, locatorDisplacement: 5 } : { monitoring: 2, locatorInterval: 15, locatorDisplacement: 15 };
       return uygulama ? { ...a, kayakTakip: 'kayit' } : a;
     }
+    // Lift saatleri dışında da (gizli, bitmiş ya da kota aşımı değilse) Güvenli izi kopmasın: seyrek mod yerine 2 dk / 200 m.
+    if (mod === 1 && !(k && k.gizli) && !this.ayar.bitti && this.sayac.n <= KOTA_SIGORTA) {
+      const d = { monitoring: 2, locatorInterval: Math.max(this.ayar.aralik, 120), locatorDisplacement: Math.max(this.ayar.mesafe, 200) };
+      return uygulama ? { ...d, kayakTakip: t } : d;
+    }
     const a = { monitoring: mod, locatorInterval: Math.max(this.ayar.aralik, 60), locatorDisplacement: Math.max(this.ayar.mesafe, 100) };
     return uygulama ? { ...a, kayakTakip: t } : a;
   }

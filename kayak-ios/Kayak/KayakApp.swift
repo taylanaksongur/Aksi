@@ -227,7 +227,7 @@ final class Konum: NSObject, CLLocationManagerDelegate {
     var mod = 2            // 2 hareket (sık), 1 seyrek (önemli değişiklik), -1 sessiz
     var aralik: Double = 30
     var mesafe: Double = 50
-    var takip = "guvenli"  // "kayit": sık nokta, telefonda toplanıp 30 sn'de bir toplu gider; "guvenli": seyrek, düşük doğruluk
+    var takip = "guvenli"  // "kayit": sık nokta (5 m), 15 sn'de bir toplu; "guvenli": ~50 m'de bir orta doğruluklu nokta, aralık dolunca toplu (iz kopmaz)
     private var toplu: [[String: Any]] = []
     private var sonGonderim = Date.distantPast
     private var gonderiliyor = false
@@ -310,8 +310,8 @@ final class Konum: NSObject, CLLocationManagerDelegate {
         m.allowsBackgroundLocationUpdates = true
         m.showsBackgroundLocationIndicator = false
         let kayit = takip == "kayit" && mod == 2
-        m.desiredAccuracy = kayit ? kCLLocationAccuracyBestForNavigation : kCLLocationAccuracyHundredMeters
-        m.distanceFilter = kayit ? 5 : mesafe
+        m.desiredAccuracy = kayit ? kCLLocationAccuracyBestForNavigation : (mod == 2 ? kCLLocationAccuracyNearestTenMeters : kCLLocationAccuracyHundredMeters)
+        m.distanceFilter = kayit ? 5 : (mod == 2 ? min(mesafe, 50) : mesafe)
         switch mod {
         case -1:
             m.stopUpdatingLocation(); m.stopMonitoringSignificantLocationChanges()
@@ -340,8 +340,10 @@ final class Konum: NSObject, CLLocationManagerDelegate {
                 web.evaluateJavaScript("window.kayakKonum && window.kayakKonum(\(j))", completionHandler: nil)
             }
         }
-        if takip == "kayit" && mod == 2 {
-            for l in locations where l.horizontalAccuracy >= 0 && l.horizontalAccuracy < 50 { toplu.append(nokta(l)) }
+        if mod == 2 {
+            // Kayıt: hassas noktalar; Güvenli: ~50 m'de bir orta doğruluklu noktalar. İkisi de biriktirilip toplu gider.
+            let sinir = takip == "kayit" ? 50.0 : 100.0
+            for l in locations where l.horizontalAccuracy >= 0 && l.horizontalAccuracy < sinir { toplu.append(nokta(l)) }
             if toplu.count > 3000 { toplu.removeFirst(toplu.count - 3000) }
         }
         if mod != 2 || Date().timeIntervalSince(sonGonderim) >= aralik { gonder() }
@@ -361,7 +363,7 @@ final class Konum: NSObject, CLLocationManagerDelegate {
         r.setValue("Basic " + Data("\(k.id):\(k.anahtar)".utf8).base64EncodedString(), forHTTPHeaderField: "Authorization")
         UIDevice.current.isBatteryMonitoringEnabled = true
         var g: [String: Any]
-        if takip == "kayit" && mod == 2 && !toplu.isEmpty {
+        if mod == 2 && !toplu.isEmpty {
             g = ["_type": "toplu", "noktalar": toplu]; toplu = []
         } else {
             g = nokta(loc); g["_type"] = "location"
