@@ -292,8 +292,8 @@ export class KayakDeposu {
     }
     // Kayışlarım: kayıt oturumları ayrı ayrı saklanır (gün izi 3 gün tutulur, kayış ise silinene kadar).
     if (yol === '/kayis' && m === 'POST') {
-      const g = await this.govde(istek), bas = Math.floor(Number(g.bas) || 0), son = Math.floor(Number(g.son) || simdi / 1000);
-      if (!bas || son <= bas || son - bas > 14 * 3600) throw new Hata(400, 'Geçersiz kayış süresi');
+      const g = await this.govde(istek), son = Math.floor(Number(g.son) || simdi / 1000), bas = Math.max(Math.floor(Number(g.bas) || 0), son - 14 * 3600);
+      if (!g.bas || son <= bas) throw new Hata(400, 'Geçersiz kayış süresi');   // unutulan çok uzun kayıt: son 14 saat
       await this.gunYaz(ben.id, simdi);
       const iz = await this.gunIzi(ben.id), n = [];
       for (const gun of Object.keys(iz.veri).sort()) for (const p of iz.veri[gun]) if (p[0] >= bas && p[0] <= son) n.push(p);
