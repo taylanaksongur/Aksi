@@ -290,6 +290,35 @@ export class KayakDeposu {
       const bas = Number(url.searchParams.get('bas')) || 0, n = (g.veri[gun] || []).filter((p) => !bas || p[0] >= bas);
       return this.json(200, { id: kim.id, ad: kim.ad, renk: kim.renk, gun, gunler: Object.keys(g.veri).sort(), noktalar: n, ozet: gunOzet(n) });
     }
+    // Kayışlarım: kayıt oturumları ayrı ayrı saklanır (gün izi 3 gün tutulur, kayış ise silinene kadar).
+    if (yol === '/kayis' && m === 'POST') {
+      const g = await this.govde(istek), bas = Math.floor(Number(g.bas) || 0), son = Math.floor(Number(g.son) || simdi / 1000);
+      if (!bas || son <= bas || son - bas > 14 * 3600) throw new Hata(400, 'Geçersiz kayış süresi');
+      await this.gunYaz(ben.id, simdi);
+      const iz = await this.gunIzi(ben.id), n = [];
+      for (const gun of Object.keys(iz.veri).sort()) for (const p of iz.veri[gun]) if (p[0] >= bas && p[0] <= son) n.push(p);
+      if (n.length < 2) throw new Hata(400, 'Bu kayışta yeterli konum yok');
+      const noktalar = n.length > 3000 ? n.filter((_, i) => i % Math.ceil(n.length / 3000) === 0) : n;
+      const { kosular, ...ozet } = gunOzet(noktalar), id = hex(rastgele(6));
+      await this.state.storage.put('r:' + ben.id + ':' + id, noktalar);
+      const liste = [{ id, bas, son, ozet }, ...(ben.kayislar || [])];
+      for (const eski of liste.slice(40)) await this.state.storage.delete('r:' + ben.id + ':' + eski.id);
+      ben.kayislar = liste.slice(0, 40); await this.kaydet(ben);
+      return this.json(200, { id, bas, son, ozet });
+    }
+    if (yol === '/kayislar' && m === 'GET') return this.json(200, { liste: ben.kayislar || [] });
+    if (yol === '/kayis' && m === 'GET') {
+      const id = String(url.searchParams.get('id') || ''), k = (ben.kayislar || []).find((x) => x.id === id);
+      if (!k) throw new Hata(404, 'Kayış bulunamadı');
+      const n = (await this.state.storage.get('r:' + ben.id + ':' + id)) || [];
+      return this.json(200, { id, bas: k.bas, son: k.son, ad: ben.ad, renk: ben.renk, noktalar: n, ozet: gunOzet(n) });
+    }
+    if (yol === '/kayis-sil' && m === 'POST') {
+      const { id } = await this.govde(istek);
+      ben.kayislar = (ben.kayislar || []).filter((x) => x.id !== id); await this.kaydet(ben);
+      await this.state.storage.delete('r:' + ben.id + ':' + String(id || ''));
+      return this.json(200, { ok: true });
+    }
     if (yol === '/ozetler' && m === 'GET') {
       const gun = url.searchParams.get('gun') || trGun(simdi), liste = [];
       for (const k of this.kisiler.values()) {
@@ -743,6 +772,7 @@ export class KayakDeposu {
       const silinen = this.kisiler.get(g.id);
       if (!silinen) throw new Hata(404, 'Kişi yok');
       this.onayliAdlar = this.onayliAdlar.filter((a) => a !== adAnahtar(silinen.ad)); await this.state.storage.put('onayli-adlar', this.onayliAdlar);
+      for (const r of silinen.kayislar || []) await this.state.storage.delete('r:' + g.id + ':' + r.id);
       this.kisiler.delete(g.id); await this.state.storage.delete('k:' + g.id);
       this.olaylar = this.olaylar.filter((o) => o.kimden !== g.id); await this.state.storage.put('olaylar', this.olaylar);
       return this.json(200, { ok: true });
@@ -778,6 +808,7 @@ export class KayakDeposu {
     }
     if (yol === '/y/sifirla') {
       if (g.onay !== 'SİL') throw new Hata(400, 'Onay metni eksik');
+      for (const k of this.kisiler.values()) for (const r of k.kayislar || []) await this.state.storage.delete('r:' + k.id + ':' + r.id);
       for (const id of this.kisiler.keys()) await this.state.storage.delete('k:' + id);
       for (const x of this.mesajlar) if (x.ses) await this.state.storage.delete('ses:' + x.id);
       this.kisiler.clear(); this.olaylar = []; this.kuyruk = {}; this.mesajlar = []; this.silinen = []; await this.state.storage.put('mesajlar', []); await this.state.storage.put('silinen', []);
