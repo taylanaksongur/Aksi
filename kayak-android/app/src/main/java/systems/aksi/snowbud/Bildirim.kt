@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -16,6 +18,7 @@ object Bildirim {
     const val KANAL_SERVIS = "servis"
     const val KANAL_UYARI = "uyari"
     const val KANAL_SOHBET = "sohbet"
+    const val KANAL_ACIL = "acil-siren"
     const val SERVIS_NO = 1
     const val DUSME_NO = 2
     const val SOHBET_NO = 3
@@ -30,6 +33,13 @@ object Bildirim {
             description = "Acil uyarılar, buluşma ve düşme algılama"; enableVibration(true)
         })
         nm.createNotificationChannel(NotificationChannel(KANAL_SOHBET, "Grup sohbeti", NotificationManager.IMPORTANCE_DEFAULT))
+        // Acil uyarı: siren sesi, alarm ses seviyesinden çalar (sessizdeyken de duyulsun diye alarm kanalı).
+        nm.createNotificationChannel(NotificationChannel(KANAL_ACIL, "Acil uyarı (siren)", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Gruptan biri acil yardım istediğinde siren çalar"; enableVibration(true)
+            vibrationPattern = longArrayOf(0, 600, 300, 600, 300, 600)
+            setSound(Uri.parse("android.resource://" + c.packageName + "/" + R.raw.siren),
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+        })
     }
 
     fun izinVar(c: Context) = NotificationManagerCompat.from(c).areNotificationsEnabled()
@@ -52,7 +62,7 @@ object Bildirim {
     fun goster(c: Context, baslik: String, metin: String, etiket: String?, acil: Boolean) {
         if (!izinVar(c)) return
         val sohbet = etiket == "sohbet"
-        val n = NotificationCompat.Builder(c, if (sohbet) KANAL_SOHBET else KANAL_UYARI)
+        val n = NotificationCompat.Builder(c, if (sohbet) KANAL_SOHBET else if (acil) KANAL_ACIL else KANAL_UYARI)
             .setSmallIcon(R.drawable.ic_bildirim)
             .setContentTitle(baslik)
             .setContentText(metin)

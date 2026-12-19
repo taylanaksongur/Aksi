@@ -830,7 +830,7 @@ export class KayakDeposu {
     let jwt; try { jwt = await this.apnsJwt(); } catch (e) { console.error('apns anahtar', e); return false; }
     if (!jwt) return false;
     const konu = this.env.APNS_KONU || 'systems.aksi.kayak';
-    const yuk = JSON.stringify({ aps: { alert: { title: ileti.baslik, body: ileti.metin }, sound: 'default', 'thread-id': ileti.etiket || 'snowbud', ...(ileti.acil ? { 'interruption-level': 'time-sensitive' } : {}) }, etiket: ileti.etiket || '' });
+    const yuk = JSON.stringify({ aps: { alert: { title: ileti.baslik, body: ileti.metin }, sound: ileti.acil ? 'siren.wav' : 'default', 'thread-id': ileti.etiket || 'snowbud', ...(ileti.acil ? { 'interruption-level': 'time-sensitive' } : {}) }, etiket: ileti.etiket || '' });
     let gitti = false; const olu = [];
     for (const j of jetonlar) {
       try {

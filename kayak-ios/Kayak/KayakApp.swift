@@ -441,7 +441,8 @@ final class Bildirim: NSObject, UNUserNotificationCenterDelegate {
         let c = UNMutableNotificationContent()
         c.title = baslik
         c.body = metin
-        c.sound = .default
+        // Acil uyarıda siren sesi (10 sn), diğerlerinde normal ses.
+        c.sound = acil ? UNNotificationSound(named: UNNotificationSoundName("siren.wav")) : .default
         if #available(iOS 15.0, *), acil { c.interruptionLevel = .timeSensitive }
         c.userInfo = ["etiket": etiket ?? ""]
         // Sohbet bildirimleri aynı kimlikle: yenisi eskisinin yerini alır.
