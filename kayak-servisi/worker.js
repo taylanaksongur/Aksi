@@ -22,6 +22,7 @@ const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replac
 const rastgele = (n) => crypto.getRandomValues(new Uint8Array(n));
 const hex = (b) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 const sha256 = async (s) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))));
+const telsizListe = (v) => (Array.isArray(v) ? v : String(v || '').split(',')).map((x) => String(x).slice(0, 40)).filter(Boolean).slice(0, 60);
 const sayi = (v, min, max) => { const n = Number(v); return Number.isFinite(n) && n >= min && n <= max ? n : null; };
 const saatDakika = (s) => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
 // Türkiye yaz saati uygulamıyor: sabit UTC+3.
@@ -176,12 +177,15 @@ export class KayakDeposu {
     for (const w of this.state.getWebSockets(ben.id)) { try { w.close(4000, 'yeni bağlantı'); } catch { } }
     const [istemci, sunucu] = Object.values(new WebSocketPair());
     this.state.acceptWebSocket(sunucu, [ben.id]);
-    sunucu.serializeAttachment({ id: ben.id, ad: ben.ad, renk: ben.renk, tid: ben.tid });
+    sunucu.serializeAttachment({ id: ben.id, ad: ben.ad, renk: ben.renk, tid: ben.tid, liste: telsizListe(url.searchParams.get('liste')) });
     setTimeout(() => this.telsizKanal(), 50);
     return new Response(null, { status: 101, webSocket: istemci });
   }
+  // Kişi seçimli telsiz: liste boşsa herkes. A'nın sesi B'ye gider ancak ikisi de birbirini seçtiyse (ya da listesi boşsa).
+  telsizIzin(a, b) { return a && b && (!a.liste || !a.liste.length || a.liste.includes(b.id)) && (!b.liste || !b.liste.length || b.liste.includes(a.id)); }
   telsizYay(veri, haric) {
-    for (const w of this.state.getWebSockets()) if (w !== haric) { try { w.send(veri); } catch { } }
+    const a = haric && haric.deserializeAttachment();
+    for (const w of this.state.getWebSockets()) if (w !== haric) { if (a && !this.telsizIzin(a, w.deserializeAttachment())) continue; try { w.send(veri); } catch { } }
   }
   telsizKanal() {
     const kisiler = this.state.getWebSockets().map((w) => w.deserializeAttachment()).filter(Boolean).map((a) => ({ id: a.id, ad: a.ad, renk: a.renk, tid: a.tid }));
@@ -194,12 +198,13 @@ export class KayakDeposu {
       if (g.tur === 'basladi' || g.tur === 'birakti') this.telsizYay(JSON.stringify({ tur: g.tur, kimden: a.id, ad: a.ad, renk: a.renk }), ws);
       else if (g.tur === 'ses') { a.ses = { mime: String(g.mime || 'audio/mp4').slice(0, 40), sure: Math.min(+g.sure || 0, 20000) }; ws.serializeAttachment(a); }
       else if (g.tur === 'ping') ws.send('{"tur":"pong"}');
+      else if (g.tur === 'liste') { a.liste = telsizListe(g.kimler); ws.serializeAttachment(a); }
       return;
     }
     if (!a.ses || msg.byteLength > 400000) return;
     const baslik = JSON.stringify({ tur: 'ses', kimden: a.id, ad: a.ad, renk: a.renk, mime: a.ses.mime, sure: a.ses.sure, zaman: Date.now() });
     delete a.ses; ws.serializeAttachment(a);
-    for (const w of this.state.getWebSockets()) if (w !== ws) { try { w.send(baslik); w.send(msg); } catch { } }
+    for (const w of this.state.getWebSockets()) if (w !== ws && this.telsizIzin(a, w.deserializeAttachment())) { try { w.send(baslik); w.send(msg); } catch { } }
   }
   async webSocketClose(ws) { try { ws.serializeAttachment(null); } catch { } this.telsizKanal(); }
   async webSocketError(ws) { try { ws.serializeAttachment(null); } catch { } this.telsizKanal(); }
