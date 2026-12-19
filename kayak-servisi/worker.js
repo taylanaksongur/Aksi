@@ -298,13 +298,13 @@ export class KayakDeposu {
       const iz = await this.gunIzi(ben.id), n = [];
       for (const gun of Object.keys(iz.veri).sort()) for (const p of iz.veri[gun]) if (p[0] >= bas && p[0] <= son) n.push(p);
       // Telefonun kendi noktaları: uygulama son ~30 sn'yi henüz yollamamış olabilir, kısa kayışlarda sunucuda nokta olmayabilir.
-      const sayi = (x) => (typeof x === 'number' && isFinite(x) ? x : null), var_ = new Set(n.map((x) => Math.round(x[0])));
+      const sayiMi = (x) => (typeof x === 'number' && isFinite(x) ? x : null), var_ = new Set(n.map((x) => Math.round(x[0])));
       for (const p of (Array.isArray(g.noktalar) ? g.noktalar : []).slice(-3000)) {
         if (!Array.isArray(p)) continue;
-        const t = sayi(p[0]), la = sayi(p[1]), lo = sayi(p[2]);
+        const t = sayiMi(p[0]), la = sayiMi(p[1]), lo = sayiMi(p[2]);
         if (t == null || la == null || lo == null || t < bas || t > son || Math.abs(la) > 90 || Math.abs(lo) > 180) continue;
         const tr = Math.round(t); if (var_.has(tr) || var_.has(tr - 1) || var_.has(tr + 1)) continue;
-        var_.add(tr); n.push([tr, la, lo, sayi(p[3]), sayi(p[4])]);
+        var_.add(tr); const al = sayiMi(p[3]), vl = sayiMi(p[4]); n.push([tr, la, lo, al != null && al >= -500 && al <= 9000 ? al : null, vl != null && vl >= 0 && vl <= 400 ? vl : null]);
       }
       n.sort((a, b) => a[0] - b[0]);
       if (!n.length) throw new Hata(400, 'Bu kayışta konum alınamadı (GPS açık mı?)');
