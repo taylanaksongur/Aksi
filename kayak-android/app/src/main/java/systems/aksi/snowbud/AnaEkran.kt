@@ -139,7 +139,7 @@ class AnaEkran : Activity() {
         arkaPlanSoruldu = true
         AlertDialog.Builder(this)
             .setTitle("Konum: Her zaman")
-            .setMessage("Telefon cebindeyken de grubun seni haritada görebilmesi için açılan ekranda “Her zaman izin ver”i seç.\n\nLift saatleri dışında pil için seyrek gönderilir.")
+            .setMessage("Telefon cebindeyken de grubun seni haritada görebilmesi için açılan ekranda “Her zaman izin ver”i seç.\n\nLift saatleri dışında pil için daha seyrek gönderilir.")
             .setPositiveButton("Devam") { _, _ -> requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), IZIN_ARKA) }
             .setNegativeButton("Sonra", null)
             .show()

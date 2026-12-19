@@ -27,7 +27,7 @@ object Dusme : SensorEventListener {
 
     fun guncelle(c: Context) {
         uygulama = c.applicationContext
-        val calis = Ayar.dusme && Ayar.kimlikVar && Ayar.mod == 2 && KonumServisi.ornek != null
+        val calis = Ayar.dusme && Ayar.kimlikVar && Ayar.mod == 2 && !Ayar.saatDisi && KonumServisi.ornek != null
         if (sm == null) sm = c.applicationContext.getSystemService(Context.SENSOR_SERVICE) as SensorManager
         val ivme = sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         if (calis && !aktif && ivme != null) { sm?.registerListener(this, ivme, 40_000, ana); aktif = true }

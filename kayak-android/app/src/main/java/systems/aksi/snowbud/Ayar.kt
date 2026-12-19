@@ -15,6 +15,7 @@ object Ayar {
     var mod: Int get() = p.getInt("mod", 2); set(v) = p.edit().putInt("mod", v).apply()
     var aralik: Double get() = p.getFloat("aralik", 30f).toDouble(); set(v) = p.edit().putFloat("aralik", v.toFloat()).apply()
     var mesafe: Double get() = p.getFloat("mesafe", 50f).toDouble(); set(v) = p.edit().putFloat("mesafe", v.toFloat()).apply()
+    var saatDisi: Boolean get() = p.getBoolean("saatDisi", false); set(v) = p.edit().putBoolean("saatDisi", v).apply()   // lift saatleri dışı
     var takip: String get() = p.getString("takip", "guvenli")!!; set(v) = p.edit().putString("takip", v).apply()
     var dusme: Boolean get() = p.getBoolean("dusme", true); set(v) = p.edit().putBoolean("dusme", v).apply()
     var konumSoruldu: Boolean get() = p.getBoolean("konumSoruldu", false); set(v) = p.edit().putBoolean("konumSoruldu", v).apply()

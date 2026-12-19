@@ -107,10 +107,11 @@ class KonumServisi : Service(), LocationListener {
         durdur()
         if (!konumIzniVar(this) || Ayar.mod == -1) { stopSelf(); return }
         try { androidx.core.app.NotificationManagerCompat.from(this).notify(Bildirim.SERVIS_NO, Bildirim.servis(this, metin())) } catch (_: SecurityException) { }
-        val kayit = Ayar.takip == "kayit" && Ayar.mod == 2
+        val kayit = Ayar.takip == "kayit" && Ayar.mod == 2 && !Ayar.saatDisi
         val seyrek = Ayar.mod == 1
-        val sure = when { kayit -> 2000L; seyrek -> 300_000L; else -> 15_000L }   // Güvenli: ~15 sn / 50 m'de bir nokta, aralık dolunca toplu gider
-        val mesafe = when { kayit -> 5f; seyrek -> 200f; else -> minOf(Ayar.mesafe.toFloat(), 50f) }
+        // Güvenli lift saatlerinde ~15 sn / 50 m; saat dışında 60 sn / sunucunun mesafesi (200 m). Noktalar birikip toplu gider.
+        val sure = when { kayit -> 2000L; seyrek -> 300_000L; Ayar.saatDisi -> 60_000L; else -> 15_000L }
+        val mesafe = when { kayit -> 5f; seyrek -> 200f; Ayar.saatDisi -> Ayar.mesafe.toFloat(); else -> minOf(Ayar.mesafe.toFloat(), 50f) }
         val saglayicilar = lm.allProviders
         try {
             if (Build.VERSION.SDK_INT >= 31 && saglayicilar.contains(LocationManager.FUSED_PROVIDER)) {
@@ -131,14 +132,14 @@ class KonumServisi : Service(), LocationListener {
     }
 
     // Sayfadan takip modu değişince: biriken noktalar sıfırlanır, hemen gönderilir.
-    fun takipDegisti() { toplu.clear(); sonGonderim = 0; uygula() }
+    fun takipDegisti() { sonGonderim = 0; uygula() }   // biriken noktalar silinmez, sonraki gönderimle gider
 
     override fun onLocationChanged(l: Location) {
         if (!l.hasAccuracy() || l.accuracy >= 150) return
         bekleyen = l; sonKonum = l
         Kopru.konum(l)
         // Kayıt: hassas noktalar; Güvenli: orta doğruluklu noktalar. İkisi de biriktirilip toplu gider (iz kopmaz).
-        if (Ayar.mod == 2 && l.accuracy < (if (Ayar.takip == "kayit") 50f else 100f)) {
+        if (Ayar.mod == 2 && l.accuracy < (if (Ayar.takip == "kayit" && !Ayar.saatDisi) 50f else 100f)) {
             toplu.add(nokta(l)); if (toplu.size > 3000) toplu.subList(0, toplu.size - 3000).clear()
         }
         if (Ayar.mod != 2 || System.currentTimeMillis() - sonGonderim >= Ayar.aralik * 1000) gonder()
@@ -163,7 +164,7 @@ class KonumServisi : Service(), LocationListener {
                     val b = URL("$sunucu/ot").openConnection() as HttpURLConnection
                     b.requestMethod = "POST"; b.connectTimeout = 10000; b.readTimeout = 15000; b.doOutput = true
                     b.setRequestProperty("Content-Type", "application/json")
-                    b.setRequestProperty("X-Kayak-Uygulama", "1")
+                    b.setRequestProperty("X-Kayak-Uygulama", "1"); b.setRequestProperty("X-Kayak-Saat-Disi", "1")
                     b.setRequestProperty("Authorization", yetki)
                     b.outputStream.use { it.write("{\"_type\":\"kuyruk\"}".toByteArray()) }
                     if (b.responseCode in 200..299) cevap = b.inputStream.bufferedReader().use { it.readText() }
@@ -202,7 +203,7 @@ class KonumServisi : Service(), LocationListener {
                 val b = URL("$sunucu/ot").openConnection() as HttpURLConnection
                 b.requestMethod = "POST"; b.connectTimeout = 15000; b.readTimeout = 20000; b.doOutput = true
                 b.setRequestProperty("Content-Type", "application/json")
-                b.setRequestProperty("X-Kayak-Uygulama", "1")
+                b.setRequestProperty("X-Kayak-Uygulama", "1"); b.setRequestProperty("X-Kayak-Saat-Disi", "1")
                 b.setRequestProperty("Authorization", yetki)
                 b.outputStream.use { it.write(g.toString().toByteArray()) }
                 basarili = b.responseCode in 200..299
@@ -230,6 +231,7 @@ class KonumServisi : Service(), LocationListener {
                     c.optDouble("locatorInterval").takeIf { !it.isNaN() && it > 0 && it != Ayar.aralik }?.let { Ayar.aralik = it; degisti = true }
                     c.optDouble("locatorDisplacement").takeIf { !it.isNaN() && it > 0 && it != Ayar.mesafe }?.let { Ayar.mesafe = it; degisti = true }
                     c.optString("kayakTakip").takeIf { it.isNotEmpty() && it != "gizli" && it != Ayar.takip }?.let { Ayar.takip = it; degisti = true }
+                    if (c.has("kayakSaatDisi")) { val v = c.optBoolean("kayakSaatDisi"); if (v != Ayar.saatDisi) { Ayar.saatDisi = v; degisti = true } }
                 }
                 "kayak-bildirim" -> Bildirim.goster(this, o.optString("baslik", "Snowbud"), o.optString("metin"), o.optString("etiket").ifEmpty { null }, o.optBoolean("acil"))
             }

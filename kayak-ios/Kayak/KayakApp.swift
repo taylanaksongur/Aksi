@@ -227,6 +227,7 @@ final class Konum: NSObject, CLLocationManagerDelegate {
     var mod = 2            // 2 hareket (sık), 1 seyrek (önemli değişiklik), -1 sessiz
     var aralik: Double = 30
     var mesafe: Double = 50
+    var saatDisi = false   // sunucu: lift saatleri dışı (Kayıt GPS'i ve düşme algılama kapalı, düşük doğruluk)
     var takip = "guvenli"  // "kayit": sık nokta (5 m), 15 sn'de bir toplu; "guvenli": ~50 m'de bir orta doğruluklu nokta, aralık dolunca toplu (iz kopmaz)
     private var toplu: [[String: Any]] = []
     private var sonGonderim = Date.distantPast
@@ -242,6 +243,7 @@ final class Konum: NSObject, CLLocationManagerDelegate {
         m.pausesLocationUpdatesAutomatically = false
         if d.object(forKey: "mod") != nil { mod = d.integer(forKey: "mod") }
         if d.double(forKey: "aralik") > 0 { aralik = d.double(forKey: "aralik") }
+        saatDisi = d.bool(forKey: "saatDisi")
         if d.double(forKey: "mesafe") > 0 { mesafe = d.double(forKey: "mesafe") }
         if let t = d.string(forKey: "takip") { takip = t }
     }
@@ -305,13 +307,16 @@ final class Konum: NSObject, CLLocationManagerDelegate {
         }
     }
 
+    var kayitAcik: Bool { takip == "kayit" && mod == 2 && !saatDisi }
+
     func uygula() {
         guard kimlik != nil, m.authorizationStatus == .authorizedAlways || m.authorizationStatus == .authorizedWhenInUse else { return }
         m.allowsBackgroundLocationUpdates = true
         m.showsBackgroundLocationIndicator = false
-        let kayit = takip == "kayit" && mod == 2
-        m.desiredAccuracy = kayit ? kCLLocationAccuracyBestForNavigation : (mod == 2 ? kCLLocationAccuracyNearestTenMeters : kCLLocationAccuracyHundredMeters)
-        m.distanceFilter = kayit ? 5 : (mod == 2 ? min(mesafe, 50) : mesafe)
+        let kayit = kayitAcik
+        let guvenliSik = mod == 2 && !kayit && !saatDisi   // lift saatlerinde Güvenli: ~50 m'de bir orta doğruluk
+        m.desiredAccuracy = kayit ? kCLLocationAccuracyBestForNavigation : (guvenliSik ? kCLLocationAccuracyNearestTenMeters : kCLLocationAccuracyHundredMeters)
+        m.distanceFilter = kayit ? 5 : (guvenliSik ? min(mesafe, 50) : mesafe)
         switch mod {
         case -1:
             m.stopUpdatingLocation(); m.stopMonitoringSignificantLocationChanges()
@@ -342,7 +347,7 @@ final class Konum: NSObject, CLLocationManagerDelegate {
         }
         if mod == 2 {
             // Kayıt: hassas noktalar; Güvenli: ~50 m'de bir orta doğruluklu noktalar. İkisi de biriktirilip toplu gider.
-            let sinir = takip == "kayit" ? 50.0 : 100.0
+            let sinir = kayitAcik ? 50.0 : 100.0
             for l in locations where l.horizontalAccuracy >= 0 && l.horizontalAccuracy < sinir { toplu.append(nokta(l)) }
             if toplu.count > 3000 { toplu.removeFirst(toplu.count - 3000) }
         }
@@ -360,6 +365,7 @@ final class Konum: NSObject, CLLocationManagerDelegate {
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.setValue("1", forHTTPHeaderField: "X-Kayak-Uygulama")
+        r.setValue("1", forHTTPHeaderField: "X-Kayak-Saat-Disi")
         r.setValue("Basic " + Data("\(k.id):\(k.anahtar)".utf8).base64EncodedString(), forHTTPHeaderField: "Authorization")
         UIDevice.current.isBatteryMonitoringEnabled = true
         var g: [String: Any]
@@ -397,7 +403,7 @@ final class Konum: NSObject, CLLocationManagerDelegate {
     func takipAyarla(_ t: String) {
         if t == "gizli" { gizliAyarla(true); return }
         if mod == -1 { gizliAyarla(false) }
-        takip = t; d.set(t, forKey: "takip"); toplu = []; sonGonderim = .distantPast; uygula()
+        takip = t; d.set(t, forKey: "takip"); sonGonderim = .distantPast; uygula()   // biriken noktalar silinmez, sonraki gönderimle gider
         Kopru.shared.durumGonder()
     }
 
@@ -410,6 +416,7 @@ final class Konum: NSObject, CLLocationManagerDelegate {
                 if let v = (c["locatorInterval"] as? NSNumber)?.doubleValue, v > 0 { aralik = v; d.set(v, forKey: "aralik"); degisti = true }
                 if let v = (c["locatorDisplacement"] as? NSNumber)?.doubleValue, v > 0 { mesafe = v; d.set(v, forKey: "mesafe"); degisti = true }
                 if let v = c["kayakTakip"] as? String, v != "gizli", v != takip { takip = v; d.set(v, forKey: "takip"); degisti = true }
+                if let v = c["kayakSaatDisi"] as? Bool, v != saatDisi { saatDisi = v; d.set(v, forKey: "saatDisi"); degisti = true }
             } else if tur == "kayak-bildirim" {
                 Bildirim.shared.goster(baslik: o["baslik"] as? String ?? "Aksi Kayak", metin: o["metin"] as? String ?? "", etiket: o["etiket"] as? String, acil: (o["acil"] as? Bool) ?? false)
             }
@@ -498,7 +505,7 @@ final class Dusme {
     func acikAyarla(_ v: Bool) { d.set(v, forKey: "dusme"); guncelle() }
 
     func guncelle() {
-        let calis = acik && Konum.shared.kimlik != nil && Konum.shared.mod == 2 && mm.isAccelerometerAvailable
+        let calis = acik && Konum.shared.kimlik != nil && Konum.shared.mod == 2 && !Konum.shared.saatDisi && mm.isAccelerometerAvailable
         if calis && !mm.isAccelerometerActive {
             mm.accelerometerUpdateInterval = 1.0 / 25
             mm.startAccelerometerUpdates(to: kuyruk) { [weak self] v, _ in

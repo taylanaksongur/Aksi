@@ -493,15 +493,14 @@ export class KayakDeposu {
     const mod = this.istenenMod(simdi, k), t = this.takipModu(k);
     if (t === 'kayit' && mod === 2 && this.sayac.n <= KOTA_SIGORTA) {
       const a = uygulama ? { monitoring: 2, locatorInterval: 15, locatorDisplacement: 5 } : { monitoring: 2, locatorInterval: 15, locatorDisplacement: 15 };
-      return uygulama ? { ...a, kayakTakip: 'kayit' } : a;
+      return uygulama ? { ...a, kayakTakip: 'kayit', kayakSaatDisi: false } : a;
     }
-    // Lift saatleri dışında da (gizli, bitmiş ya da kota aşımı değilse) Güvenli izi kopmasın: seyrek mod yerine 2 dk / 200 m.
-    if (mod === 1 && !(k && k.gizli) && !this.ayar.bitti && this.sayac.n <= KOTA_SIGORTA) {
-      const d = { monitoring: 2, locatorInterval: Math.max(this.ayar.aralik, 120), locatorDisplacement: Math.max(this.ayar.mesafe, 200) };
-      return uygulama ? { ...d, kayakTakip: t } : d;
-    }
+    // Lift saatleri dışında, yalnız bunu anlayan yeni uygulamada (gizli, bitmiş ya da kota aşımı değilse): seyrek mod yerine
+    // düşük doğrulukla 2 dk / 200 m, iz kopmaz. kayakSaatDisi: uygulama Kayıt GPS'ini ve düşme algılamayı kapalı tutar.
+    if (uygulama && k && k.saatDisi && mod === 1 && !k.gizli && !this.ayar.bitti && this.sayac.n <= KOTA_SIGORTA)
+      return { monitoring: 2, locatorInterval: Math.max(this.ayar.aralik, 120), locatorDisplacement: Math.max(this.ayar.mesafe, 200), kayakTakip: t, kayakSaatDisi: true };
     const a = { monitoring: mod, locatorInterval: Math.max(this.ayar.aralik, 60), locatorDisplacement: Math.max(this.ayar.mesafe, 100) };
-    return uygulama ? { ...a, kayakTakip: t } : a;
+    return uygulama ? { ...a, kayakTakip: t, kayakSaatDisi: false } : a;
   }
   async owntracks(istek, simdi) {
     const sessiz = [{ _type: 'cmd', action: 'setConfiguration', configuration: { _type: 'configuration', monitoring: -1 } }];
@@ -515,6 +514,9 @@ export class KayakDeposu {
     let g = null; try { g = await istek.json(); } catch { }
     const uygulama = istek.headers.get('X-Kayak-Uygulama') === '1';
     if (uygulama !== !!ben.uygulama) { ben.uygulama = uygulama; await this.kaydet(ben); }
+    // Yeni uygulama sürümü "saat dışı" ayarını anlar; eski sürümlere lift saatleri dışında seyrek mod gitmeye devam eder.
+    const saatDisi = istek.headers.get('X-Kayak-Saat-Disi') === '1';
+    if (saatDisi !== !!ben.saatDisi) { ben.saatDisi = saatDisi; await this.kaydet(ben); }
     // Uygulama "kayıt" modunda noktaları toplu gönderir: { _type: 'toplu', noktalar: [ {lat, lon, tst, acc, vel, alt}, ... ] }
     if (g && g._type === 'toplu' && Array.isArray(g.noktalar)) {
       for (const p of g.noktalar.slice(-3000)) {
@@ -534,7 +536,7 @@ export class KayakDeposu {
       for (const b of ben.bekleyenBildirim) if (simdi - b.zaman < 3600000) cevap.push({ _type: 'kayak-bildirim', baslik: b.baslik, metin: b.metin, etiket: b.etiket, acil: !!b.acil });
       ben.bekleyenBildirim = []; await this.kaydet(ben);
     }
-    const oa = this.otAyar(simdi, ben, uygulama), imza = oa.monitoring + '/' + oa.locatorInterval + '/' + oa.locatorDisplacement + '/' + (oa.kayakTakip || '');
+    const oa = this.otAyar(simdi, ben, uygulama), imza = oa.monitoring + '/' + oa.locatorInterval + '/' + oa.locatorDisplacement + '/' + (oa.kayakTakip || '') + (oa.kayakSaatDisi ? '/sd' : '');
     if (ben.otImza !== imza) {
       ben.otImza = imza; await this.kaydet(ben);
       cevap.push({ _type: 'cmd', action: 'setConfiguration', configuration: { _type: 'configuration', ...oa } });
