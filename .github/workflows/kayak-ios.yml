@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['kayak-ios/**', 'kayak-android/**', '.github/workflows/kayak-ios.yml']
+    paths: ['kayak-ios/**', 'kayak-android/**', '.github/workflows/kayak-ios.yml', '.github/betikler/**']
 permissions:
   contents: write
 concurrency: kayak-ios

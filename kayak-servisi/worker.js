@@ -236,6 +236,16 @@ export class KayakDeposu {
     if (yol === '/ben' && m === 'GET') {
       return this.json(200, { durum: ben.durum, ad: ben.ad, renk: ben.renk, tid: ben.tid, gizli: !!ben.gizli, takip: this.takipModu(ben), yonetici: !!ben.yonetici, grup: this.grupBilgi(), bitti: !!this.ayar.bitti, otAyar: this.otAyar(simdi, ben) });
     }
+    if (yol === '/apns' && m === 'POST') {
+      const g = await this.govde(istek), jeton = String(g.jeton || '').toLowerCase();
+      if (!/^[0-9a-f]{32,200}$/.test(jeton)) throw new Hata(400, 'Geçersiz jeton');
+      // Gruptan çıkış: bu telefonun jetonunu kaldır, çıkılan grubun bildirimleri artık gelmesin.
+      if (g.sil) { ben.apns = (ben.apns || []).filter((x) => x !== jeton); await this.kaydet(ben); return this.json(200, { ok: true }); }
+      // Aynı jeton başka kişide kayıtlıysa oradan kaldır (telefon el değiştirdi / gruptan çıkıp girdi).
+      for (const k of this.kisiler.values()) if (k.id !== ben.id && (k.apns || []).includes(jeton)) { k.apns = k.apns.filter((x) => x !== jeton); await this.kaydet(k); }
+      ben.apns = [jeton, ...(ben.apns || []).filter((x) => x !== jeton)].slice(0, 3); await this.kaydet(ben);
+      return this.json(200, { ok: true, apns: !!this.env.APNS_ANAHTAR });
+    }
     if (ben.durum !== 'onayli') throw new Hata(403, 'Onay bekleniyor');
     // Aynı kişiyi başka cihaza (uygulama, ikinci telefon) taşımak için 10 dk geçerli, tek kullanımlık kod.
     if (yol === '/aktarim' && m === 'POST') {
@@ -309,18 +319,14 @@ export class KayakDeposu {
       if (o && o.kimden === ben.id) { this.olaylar = this.olaylar.filter((x) => x.id !== id); await this.state.storage.put('olaylar', this.olaylar); }
       return this.json(200, { ok: true });
     }
-    if (yol === '/apns' && m === 'POST') {
-      const g = await this.govde(istek), jeton = String(g.jeton || '').toLowerCase();
-      if (!/^[0-9a-f]{32,200}$/.test(jeton)) throw new Hata(400, 'Geçersiz jeton');
-      // Aynı jeton başka kişide kayıtlıysa oradan kaldır (telefon el değiştirdi / gruptan çıkıp girdi).
-      for (const k of this.kisiler.values()) if (k.id !== ben.id && (k.apns || []).includes(jeton)) { k.apns = k.apns.filter((x) => x !== jeton); await this.kaydet(k); }
-      ben.apns = [jeton, ...(ben.apns || []).filter((x) => x !== jeton)].slice(0, 3); await this.kaydet(ben);
-      return this.json(200, { ok: true, apns: !!this.env.APNS_ANAHTAR });
-    }
     if (yol === '/bildirim-test' && m === 'POST') {
       const ileti = { baslik: '🔔 Snowbud', metin: 'Test bildirimi: bildirimler çalışıyor ✓', etiket: 'test', url: '/snowboard/' };
       const apns = await this.apnsGonder(ben, ileti);
-      if (!(ben.push || []).length && !apns) throw new Hata(400, 'Bu telefonda bildirim kaydı yok. Önce Bildirimler\'e dokun.');
+      if (!(ben.push || []).length && !apns) {
+        // Web bildirimi ve APNs yok (Android uygulaması, eski iPhone sürümü): uygulama kuyruğundan alır.
+        ben.bekleyenBildirim = [...(ben.bekleyenBildirim || []), { ...ileti, zaman: Date.now() }].slice(-5); await this.kaydet(ben);
+        return this.json(200, { ok: true, cihaz: 0, kuyruk: true });
+      }
       if ((ben.push || []).length) await this.gonder([...ben.push], ileti);
       return this.json(200, { ok: true, cihaz: (ben.push || []).length + (apns ? 1 : 0) });
     }

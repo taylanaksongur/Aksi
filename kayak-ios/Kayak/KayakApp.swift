@@ -275,6 +275,15 @@ final class Konum: NSObject, CLLocationManagerDelegate {
     }
 
     func cikis() {
+        // Çıkılan grubun bildirimleri gelmesin: jetonu sunucudan kaldır (kimlik silinmeden önce).
+        if let jeton = d.string(forKey: "apns"), let k = kimlik, let url = URL(string: k.sunucu + "/apns") {
+            var r = URLRequest(url: url, timeoutInterval: 20)
+            r.httpMethod = "POST"
+            r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            r.setValue("\(k.id):\(k.anahtar)", forHTTPHeaderField: "X-Kayak")
+            r.httpBody = try? JSONSerialization.data(withJSONObject: ["jeton": jeton, "sil": true])
+            URLSession.shared.dataTask(with: r).resume()
+        }
         ["id", "anahtar", "sunucu", "mod"].forEach { d.removeObject(forKey: $0) }
         m.stopUpdatingLocation(); m.stopMonitoringSignificantLocationChanges()
     }
