@@ -9,7 +9,7 @@
 
 const HESAP = 'https://aksi-hesap.aksongur.workers.dev';
 const KOKENLER = /^(https:\/\/aksi\.systems|https:\/\/taylanaksongur\.github\.io|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
-const IZ_SURE = 15 * 60 * 1000;
+const IZ_SURE = 60 * 60 * 1000;   // harita izi en çok 60 dk saklanır; gösterilen süre kişiye/isteğe göre (izDk)
 const KOTA_SIGORTA = 40000;
 const EN_FAZLA_KISI = 60;
 const RENKLER = ['#4fc3ff', '#ffbf5e', '#36d39a', '#ff6b81', '#b388ff', '#ff9f43', '#00e5c7', '#f78fb3', '#c8e65a', '#7aa2ff',
@@ -267,7 +267,7 @@ export class KayakDeposu {
       this.aktarimlar.set(kod, { id: ben.id, anahtar: String(g.anahtar), bitis: simdi + 600000 });
       return this.json(200, { kod, sure: 600 });
     }
-    if (yol === '/harita' && m === 'GET') return this.json(200, this.harita(ben, simdi, Number(url.searchParams.get('ms')) || 0));
+    if (yol === '/harita' && m === 'GET') return this.json(200, this.harita(ben, simdi, Number(url.searchParams.get('ms')) || 0, url.searchParams.get('iz')));
     if (yol === '/mesaj' && m === 'POST') return this.mesajEkle(ben, await this.govde(istek), simdi);
     if (yol === '/mesaj-sil' && m === 'POST') {
       const { id } = await this.govde(istek);
@@ -548,7 +548,9 @@ export class KayakDeposu {
     if (sayi(n.alt, -500, 9000) != null) yeni.alt = Math.round(n.alt);
     // Gecikmeli gelen (kuyruktan) nokta yalnız ize eklenir, son konumu geri almaz.
     if (!ben.son || yeni.tst >= ben.son.tst) ben.son = yeni;
-    ben.iz = [...(ben.iz || []), [yeni.lat, yeni.lon, yeni.tst]].filter((p) => simdi - p[2] < IZ_SURE).sort((a, b) => a[2] - b[2]).slice(-200);
+    // 4. alan 1: nokta Güvenli (seyrek) modda geldi — haritada kesikli çizilir.
+    const nokta = [yeni.lat, yeni.lon, yeni.tst]; if (this.takipModu(ben) === 'guvenli') nokta.push(1);
+    ben.iz = [...(ben.iz || []), nokta].filter((p) => simdi - p[2] < IZ_SURE).sort((a, b) => a[2] - b[2]).slice(-400);
     if (!toplu) await this.kaydet(ben);
     if (yeni.acc == null || yeni.acc <= 60) await this.gunEkle(ben.id, [Math.round(yeni.tst / 1000), yeni.lat, yeni.lon, yeni.alt ?? null, yeni.vel ?? null], simdi, toplu);
   }
@@ -572,12 +574,15 @@ export class KayakDeposu {
     if (++g.yazilmamis >= 6 || simdi - g.yazim > 240000) { await this.state.storage.put('g:' + id, g.veri); g.yazilmamis = 0; g.yazim = simdi; }
   }
 
-  harita(ben, simdi, ms) {
+  // izDk: "15" | "30" | "60" ise herkese o süre; yoksa otomatik (Güvenli'deki kişi 60 dk, Kayıt'taki 15 dk).
+  harita(ben, simdi, ms, izDk) {
+    const sabit = [15, 30, 60].includes(Number(izDk)) ? Number(izDk) * 60000 : 0;
     const kisiler = [];
     for (const k of this.kisiler.values()) {
       if (k.durum !== 'onayli' || (k.gizli && k.id !== ben.id)) continue;
       let t0 = 0; // kayıt modundaki sık noktalar haritaya 20 sn'de bir seyreltilir
-      kisiler.push({ id: k.id, ad: k.ad, renk: k.renk, tid: k.tid, yonetici: !!k.yonetici, gizli: !!k.gizli, takip: this.takipModu(k), son: k.son, tl: k.telsiz && k.telsiz.length ? k.telsiz : undefined, iz: (k.iz || []).filter((p) => simdi - p[2] < IZ_SURE && (p[2] - t0 >= 20000 ? (t0 = p[2], true) : false)) });
+      const sure = sabit || (this.takipModu(k) === 'kayit' ? 900000 : IZ_SURE);
+      kisiler.push({ id: k.id, ad: k.ad, renk: k.renk, tid: k.tid, yonetici: !!k.yonetici, gizli: !!k.gizli, takip: this.takipModu(k), son: k.son, tl: k.telsiz && k.telsiz.length ? k.telsiz : undefined, izDk: sure / 60000, iz: (k.iz || []).filter((p) => simdi - p[2] < sure && (p[2] - t0 >= 20000 ? (t0 = p[2], true) : false)) });
     }
     this.olaylar = this.olaylar.filter((o) => simdi - o.zaman < 3 * 3600000);
     this.mesajlar = this.mesajlar.filter((x) => simdi - x.zaman < 24 * 3600000);
