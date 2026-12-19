@@ -267,7 +267,7 @@ export class KayakDeposu {
       this.aktarimlar.set(kod, { id: ben.id, anahtar: String(g.anahtar), bitis: simdi + 600000 });
       return this.json(200, { kod, sure: 600 });
     }
-    if (yol === '/harita' && m === 'GET') return this.json(200, this.harita(ben, simdi, Number(url.searchParams.get('ms')) || 0, url.searchParams.get('iz')));
+    if (yol === '/harita' && m === 'GET') return this.json(200, this.harita(ben, simdi, Number(url.searchParams.get('ms')) || 0, url.searchParams.get('iz'), url.searchParams.get('izle')));
     if (yol === '/mesaj' && m === 'POST') return this.mesajEkle(ben, await this.govde(istek), simdi);
     if (yol === '/mesaj-sil' && m === 'POST') {
       const { id } = await this.govde(istek);
@@ -583,14 +583,15 @@ export class KayakDeposu {
   }
 
   // izDk: "15" | "30" | "60" ise herkese o süre; yoksa otomatik (Güvenli'deki kişi 60 dk, Kayıt'taki 15 dk).
-  harita(ben, simdi, ms, izDk) {
+  // izle: izi tam süresiyle istenen kişi kimliği ya da "tum"; diğerlerine yalnız son 15 dk gider (lift kuyruğu tahmini için).
+  harita(ben, simdi, ms, izDk, izle) {
     const sabit = [15, 30, 60].includes(Number(izDk)) ? Number(izDk) * 60000 : 0;
     const kisiler = [];
     for (const k of this.kisiler.values()) {
       if (k.durum !== 'onayli' || (k.gizli && k.id !== ben.id)) continue;
       let t0 = 0; // kayıt modundaki sık noktalar haritaya 15 sn'de bir seyreltilir
-      const sure = sabit || (this.takipModu(k) === 'kayit' ? 900000 : IZ_SURE);
-      kisiler.push({ id: k.id, ad: k.ad, renk: k.renk, tid: k.tid, yonetici: !!k.yonetici, gizli: !!k.gizli, takip: this.takipModu(k), son: k.son, tl: k.telsiz && k.telsiz.length ? k.telsiz : undefined, izDk: sure / 60000, iz: (k.iz || []).filter((p) => simdi - p[2] < sure && (p[2] - t0 >= 15000 ? (t0 = p[2], true) : false)) });
+      const tamSure = sabit || (this.takipModu(k) === 'kayit' ? 900000 : IZ_SURE), sure = izle === 'tum' || izle === k.id ? tamSure : 900000;
+      kisiler.push({ id: k.id, ad: k.ad, renk: k.renk, tid: k.tid, yonetici: !!k.yonetici, gizli: !!k.gizli, takip: this.takipModu(k), son: k.son, tl: k.telsiz && k.telsiz.length ? k.telsiz : undefined, izDk: tamSure / 60000, iz: (k.iz || []).filter((p) => simdi - p[2] < sure && (p[2] - t0 >= 15000 ? (t0 = p[2], true) : false)) });
     }
     this.olaylar = this.olaylar.filter((o) => simdi - o.zaman < 3 * 3600000);
     this.mesajlar = this.mesajlar.filter((x) => simdi - x.zaman < 24 * 3600000);
