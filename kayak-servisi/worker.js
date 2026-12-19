@@ -354,7 +354,7 @@ export class KayakDeposu {
       if (!(ben.push || []).length && !apns) {
         // Web bildirimi ve APNs yok (Android uygulaması, eski iPhone sürümü): uygulama kuyruğundan alır.
         ben.bekleyenBildirim = [...(ben.bekleyenBildirim || []), { ...ileti, zaman: Date.now() }].slice(-5); await this.kaydet(ben);
-        return this.json(200, { ok: true, cihaz: 0, kuyruk: true });
+        return this.json(200, { ok: true, cihaz: 0, kuyruk: true, tani: this.apnsHata || '' });
       }
       if ((ben.push || []).length) await this.gonder([...ben.push], ileti);
       return this.json(200, { ok: true, cihaz: (ben.push || []).length + (apns ? 1 : 0) });
@@ -857,9 +857,10 @@ export class KayakDeposu {
   // Kişinin iPhone uygulamasına anlık bildirim; en az bir cihaza gittiyse true.
   async apnsGonder(k, ileti) {
     const jetonlar = (k.apns || []).slice(0, 1); // en yeni cihaz (istek başına alt istek sınırı)
-    if (!jetonlar.length) return false;
-    let jwt; try { jwt = await this.apnsJwt(); } catch (e) { console.error('apns anahtar', e); return false; }
-    if (!jwt) return false;
+    this.apnsHata = '';
+    if (!jetonlar.length) { this.apnsHata = 'jeton yok (telefon kaydı sunucuya ulaşmamış)'; return false; }
+    let jwt; try { jwt = await this.apnsJwt(); } catch (e) { console.error('apns anahtar', e); this.apnsHata = 'anahtar okunamadı: ' + e.message; return false; }
+    if (!jwt) { this.apnsHata = 'sunucuda APNs ayarı eksik'; return false; }
     const konu = this.env.APNS_KONU || 'systems.aksi.kayak';
     const yuk = JSON.stringify({ aps: { alert: { title: ileti.baslik, body: ileti.metin }, sound: ileti.acil ? 'siren.wav' : 'default', 'thread-id': ileti.etiket || 'snowbud', ...(ileti.acil ? { 'interruption-level': 'time-sensitive' } : {}) }, etiket: ileti.etiket || '' });
     let gitti = false; const olu = [];
@@ -867,7 +868,7 @@ export class KayakDeposu {
       try {
         const c = await fetch('https://api.push.apple.com/3/device/' + j, { method: 'POST', body: yuk, headers: { authorization: 'bearer ' + jwt, 'apns-topic': konu, 'apns-push-type': 'alert', 'apns-priority': '10', 'apns-expiration': String(Math.floor(Date.now() / 1000) + 3600), ...(ileti.etiket === 'sohbet' ? { 'apns-collapse-id': 'sohbet' } : {}) } });
         if (c.ok) gitti = true;
-        else { const t = await c.text(); if (c.status === 410 || /BadDeviceToken|Unregistered|DeviceTokenNotForTopic/.test(t)) olu.push(j); else console.error('apns', c.status, t); }
+        else { const t = await c.text(); this.apnsHata = 'Apple ' + c.status + ' ' + t.slice(0, 80); if (c.status === 410 || /BadDeviceToken|Unregistered|DeviceTokenNotForTopic/.test(t)) olu.push(j); else console.error('apns', c.status, t); }
       } catch (e) { console.error('apns', e); }
     }
     if (olu.length) { k.apns = (k.apns || []).filter((x) => !olu.includes(x)); await this.kaydet(k); }
